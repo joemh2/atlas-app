@@ -1,0 +1,101 @@
+The ATLAS iPhone app
+====================
+
+NEW IN APP 4.1: a Home Screen and Lock Screen widget (what's next, the
+weather, whether your PC is on; tap it to talk). Update the app the same way as
+below (upload this folder again, there are new "Widget" and "Shared" folders),
+then long-press your Home Screen, tap +, search ATLAS and add the widget. It
+shows what the app last knew, so it's freshest after you've opened ATLAS.
+Note: the widget counts as one more app ID on a free Apple ID (AltStore allows
+10 a week). If AltStore says you've run out, wait a few days or remove an app
+you don't use from AltStore, then install again.
+
+NEW IN APP 4.0: it keeps its own copy of ATLAS on the iPhone, so it opens with
+your design and keeps answering (through Claude, from the phone) when your PC is
+off. To update an app you already have: in your GitHub repository, upload
+everything in this "iPhone app" folder again (it replaces the old files, and
+now includes a "web" folder inside ATLAS), wait for the build's green tick,
+then download the new ATLAS.ipa on the iPhone and open it with AltStore
+(My Apps, +). Your settings and pairing carry over by themselves.
+
+This folder is the iPhone app. It shows ATLAS from your PC, and adds what a
+web app can't do:
+  - "Hey Siri, ask ATLAS" (Siri asks what you want; ATLAS answers)
+  - "Hey Siri, ATLAS briefing", "Hey Siri, talk to ATLAS"
+  - "Hey Siri, wake my PC with ATLAS" (Wake-on-LAN)
+  - Reminders, alarms, timers and calendar alerts that ring even when the
+    app is closed
+  - The iPhone's own speech recognition, on the phone itself where it can
+  - Haptics, and finding your PC on the Wi-Fi by itself
+
+Apple only lets you install apps from outside the App Store with a tool such
+as AltStore, which is free and signs the app with your own Apple ID. To do
+that you need the app as a file called ATLAS.ipa. GitHub (also free) builds
+it for you on its Mac computers, so you don't need a Mac.
+
+It takes about 20 minutes the first time.
+
+
+STEP 1: BUILD ATLAS.ipa WITH GITHUB
+-----------------------------------
+1. Make a free account at https://github.com (on your PC).
+2. Click the + at the top right, then "New repository". Name it atlas-app,
+   choose Public (public is free; there's nothing private in it), and click
+   "Create repository".
+3. On the new page, click "uploading an existing file".
+4. Open this "iPhone app" folder on your PC, select everything inside it
+   (including the ".github" folder), and drag it all onto the GitHub page.
+   Wait for the files to upload, then click "Commit changes".
+   Check that a ".github" folder is listed in the repository. If it isn't,
+   drag the ".github" folder in again on its own.
+5. Click "Actions" at the top. A build called "Build ATLAS for iPhone" runs
+   (if GitHub asks, click the button to enable workflows, then open the
+   build and click "Re-run all jobs"). It takes about 5 to 10 minutes.
+6. When it has a green tick, click "Code", then "Releases" on the right.
+   The newest release has ATLAS.ipa.
+
+
+STEP 2: INSTALL ALTSTORE (once)
+-------------------------------
+Follow the official guide at https://altstore.io (choose AltStore Classic,
+for Windows):
+  - On your PC, install iTunes from the Microsoft Store (AltStore's current
+    guide; iCloud is no longer needed), then AltServer.
+  - Plug your iPhone into the PC, click the AltServer icon by the clock,
+    choose Install AltStore, and pick your iPhone. Sign in with your Apple ID.
+  - On the iPhone: Settings, General, VPN & Device Management, trust your
+    Apple ID. On iOS 16 or later, also turn on Developer Mode (Settings,
+    Privacy & Security, Developer Mode) when asked.
+
+
+STEP 3: INSTALL ATLAS
+---------------------
+1. On your iPhone, open Safari and go to your repository's Releases page
+   (github.com/YOUR-NAME/atlas-app/releases). Tap ATLAS.ipa to download it.
+2. Open AltStore, go to My Apps, tap + at the top left, and choose ATLAS.ipa
+   from Downloads.
+3. Open ATLAS. Tap "Find my PC" (choose Allow when the iPhone asks about
+   devices on your local network). Then pair it with the 6-digit code shown
+   on your PC, the same as the web app.
+4. Siri: say "Hey Siri, ask ATLAS". The first time, Siri may ask to allow
+   ATLAS; say yes. You'll also find ATLAS's actions in the Shortcuts app.
+
+
+GOOD TO KNOW
+------------
+- With a free Apple ID, AltStore re-signs apps every 7 days. It does this by
+  itself when your iPhone and PC (with AltServer running) are on the same
+  Wi-Fi. If ATLAS ever won't open, open AltStore and tap Refresh All.
+- To update the app later, upload the new files to the same repository;
+  GitHub builds a new release. Install it the same way.
+- If the GitHub build fails (it has a red cross), open it, copy the error
+  text near the end, and send it to whoever set ATLAS up for you, or ask
+  Claude to fix it. This app is built and checked on GitHub's computers, not
+  on a real iPhone, so a first build can need a small fix.
+- Turning your PC on: the app sends the Wake-on-LAN signal itself. Apple
+  only lets App Store apps send the "broadcast" kind of signal some setups
+  need, so if your PC doesn't wake from fully off, also install the free
+  "Wake Me Up - Wake-on-LAN" app and make a Shortcut called "Wake PC" (see
+  READ ME FIRST, section 5).
+- The app talks only to your own PC. It trusts ATLAS's home-made security
+  certificate for home-network addresses only.

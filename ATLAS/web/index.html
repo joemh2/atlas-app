@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en-GB" data-theme="holo">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#02070b">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ATLAS">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="description" content="ATLAS personal assistant">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <title>ATLAS</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="hud.css">
+  <link rel="stylesheet" href="holo.css">
+  <link rel="stylesheet" href="type.css">
+  <link rel="stylesheet" href="cinema.css">
+</head>
+<body data-view="home">
+  <canvas id="holoBg" aria-hidden="true"></canvas>
+  <section id="boot" aria-label="Starting ATLAS">
+    <div class="b-top"><span class="b-id">ATLAS<i>//</i>CORE</span><span id="bootVer" class="b-dim"></span><span class="grow"></span><span id="bootClock" class="b-dim"></span></div>
+    <div class="b-mid">
+      <svg id="bootReticle" viewBox="-200 -200 400 400" aria-hidden="true"></svg>
+      <div id="bootWord" class="b-word">ATLAS</div>
+    </div>
+    <ol id="bootLog" class="b-log" aria-live="polite"></ol>
+    <div class="b-bot">
+      <div class="b-bar"><i id="bootBar"></i></div>
+      <div class="row between"><span id="bootState" class="b-state">STANDBY</span><button id="bootBtn" class="btn primary">Engage</button></div>
+    </div>
+  </section>
+
+  <div id="app" hidden>
+    <header id="top">
+      <div class="dragbar pywebview-drag-region" aria-hidden="true"></div>
+      <div class="brand">
+        <span class="logo" aria-hidden="true"></span>
+        <b id="brandName" class="wordmark sm">ATLAS</b>
+        <span id="conn" class="pill" title="Connection to your computer">Connecting</span>
+      </div>
+      <div class="clockbox">
+        <time id="clock">--:--</time>
+        <span id="date"></span>
+        <div id="telemetry" aria-hidden="true"></div>
+      </div>
+      <div class="top-r">
+        <span id="viewTitle" class="view-title"></span>
+        <button id="wxChip" class="chip wx" title="Weather" hidden><span id="wxIcon"></span><span id="wxTemp">--°</span></button>
+        <button id="handsBtn" class="icon-btn" aria-pressed="false" title="Hands-free listening"></button>
+        <button id="setBtn" class="icon-btn" title="Settings"></button>
+        <div id="winctl" class="winctl" hidden>
+          <button data-win="min" title="Minimise"><svg viewBox="0 0 12 12"><path d="M2 6.5h8" /></svg></button>
+          <button data-win="max" title="Maximise"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" /></svg></button>
+          <button data-win="close" class="close" title="Close to tray"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg></button>
+        </div>
+      </div>
+    </header>
+
+    <nav id="rail" aria-label="Sections"></nav>
+
+    <main id="views">
+      <section class="view" data-view="home">
+        <div class="dash">
+          <div class="col col-l">
+            <section class="panel" data-title="Today"><div data-panel="today"></div></section>
+            <section class="panel" data-title="Coming up"><div data-panel="agenda"></div></section>
+            <section class="panel" data-title="Transit"><div data-panel="transit"></div></section>
+            <section class="panel" data-title="Research"><div data-panel="research-mini"></div></section>
+          </div>
+          <div class="col col-c">
+            <div id="coreWrap">
+              <canvas id="core" aria-hidden="true"></canvas>
+              <button id="coreBtn" class="core-btn" aria-label="Talk to ATLAS"></button>
+              <div id="driveBar" class="drive" hidden><span id="driveText">Drive mode</span><button class="btn sm" data-say="end drive mode">End</button></div>
+              <div id="status" aria-live="polite">Standing by</div>
+              <div id="caption" aria-live="polite"></div>
+            </div>
+            <div id="tiles" class="tiles" data-panel="tiles"></div>
+            <div id="log" class="log" aria-live="polite"></div>
+          </div>
+          <div class="col col-r">
+            <section class="panel" data-title="Computer"><div data-panel="computer"></div></section>
+            <section class="panel" data-title="Now playing"><div data-panel="media"></div></section>
+            <section class="panel" data-title="Smart home"><div data-panel="home-mini"></div></section>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" data-view="remote"><div class="view-in" data-panel="remote"></div></section>
+      <section class="view" data-view="devices"><div class="view-in" data-panel="devices"></div></section>
+      <section class="view" data-view="plans">
+        <div class="view-in cols3">
+          <section class="panel" data-title="Calendar, reminders and lists"><div data-panel="tasks"></div></section>
+          <section class="panel" data-title="Timers and alarms"><div data-panel="timers"></div></section>
+          <section class="panel" data-title="Notes"><div data-panel="notes"></div></section>
+        </div>
+      </section>
+      <section class="view" data-view="research"><div class="view-in" data-panel="research"></div></section>
+      <section class="view" data-view="brain"><div class="view-in" data-panel="brain"></div></section>
+      <section class="view" data-view="health">
+        <div class="view-in cols2">
+          <section class="panel" data-title="Food and water"><div data-panel="health"></div></section>
+          <section class="panel" data-title="Camera" id="camPanel">
+            <div class="cam">
+              <video id="camVideo" playsinline muted></video>
+              <div id="camIdle" class="cam-idle">Camera off</div>
+            </div>
+            <div class="row wrap gap">
+              <button class="btn" data-act="cam-toggle" id="camToggle">Start camera</button>
+              <button class="btn" data-act="cam-look">What's this?</button>
+              <button class="btn" data-act="cam-food">Count calories</button>
+              <button class="btn" data-act="sentry" id="sentryBtn">Sentry mode</button>
+            </div>
+          </section>
+        </div>
+      </section>
+      <section class="view" data-view="system">
+        <div class="view-in sys">
+          <section class="panel tele" data-title="Telemetry"><div data-panel="telemetry"></div></section>
+          <section class="panel procs" data-title="Processes"><div data-panel="procs"></div></section>
+          <section class="panel console" data-title="Console"><div data-panel="console"></div></section>
+          <section class="panel" data-title="Diagnostics"><div data-panel="diag"></div></section>
+          <section class="panel" data-title="Host"><div data-panel="system"></div></section>
+          <section class="panel" data-title="Network"><div data-panel="network"></div></section>
+        </div>
+      </section>
+    </main>
+
+    <div id="liveCap" class="live-cap" aria-live="polite" hidden></div>
+    <div id="modeBar" class="pilot-bar mode-bar" role="status" hidden><span class="pb-dot" aria-hidden="true"></span><span id="modeText"></span>
+      <span class="pb-btns" id="modeBtns"></span></div>
+    <div id="pilotBar" class="pilot-bar" role="status" hidden><span class="pb-dot" aria-hidden="true"></span><span id="pilotText"></span>
+      <span class="pb-btns"><button class="btn sm" data-act="pilot-yes" hidden>Yes</button><button class="btn sm" data-act="pilot-no" hidden>No</button><button class="btn sm danger" data-act="pilot-stop">Stop</button></span></div>
+
+    <footer id="dock">
+      <div id="chips" class="chips"></div>
+      <form id="askForm" autocomplete="off">
+        <button type="button" id="camBtn" class="icon-btn" title="Camera and files"></button>
+        <input id="ask" name="ask" type="text" placeholder="Command or question" enterkeyhint="send" autocapitalize="sentences" aria-label="Message ATLAS">
+        <button type="submit" id="sendBtn" class="icon-btn" title="Send" hidden></button>
+        <button type="button" id="micBtn" class="mic" title="Talk"></button>
+      </form>
+    </footer>
+
+    <nav id="tabbar" aria-label="Sections"></nav>
+  </div>
+
+  <div id="palette" class="palette" hidden><div class="pal-card"><input id="palIn" placeholder="" autocomplete="off" spellcheck="false"><ul id="palList"></ul></div></div>
+
+  <div id="offline" class="overlay offline" hidden>
+    <div class="off-orb" aria-hidden="true"></div>
+    <h2>Your PC is off or asleep</h2>
+    <p class="muted" id="offlineText">Host unreachable.</p>
+    <div class="row gap center wrap">
+      <button class="btn primary big" data-act="wake-pc">Turn on my PC</button>
+      <button class="btn big" data-act="retry-pc">Try again</button>
+    </div>
+    <p class="small muted" id="offlineHow"></p>
+  </div>
+
+  <div id="sheet" class="sheet" hidden role="dialog" aria-modal="true">
+    <div class="sheet-card">
+      <header><h2 id="sheetTitle"></h2><button class="icon-btn" data-act="sheet-close" aria-label="Close" id="sheetClose"></button></header>
+      <div id="sheetBody"></div>
+    </div>
+  </div>
+
+  <div id="ring" class="overlay ring" hidden>
+    <div class="ring-time" id="ringTime"></div>
+    <div class="ring-label" id="ringLabel"></div>
+    <div class="row gap center">
+      <button class="btn big" data-act="ring-snooze" id="ringSnooze">Snooze 9 min</button>
+      <button class="btn primary big" data-act="ring-stop">Dismiss</button>
+    </div>
+  </div>
+
+  <div id="breathe" class="overlay breathe" hidden>
+    <div class="breathe-circle" id="breatheCircle"></div>
+    <div class="breathe-text" id="breatheText">Breathe in</div>
+    <button class="btn" data-act="breathe-stop">Finish</button>
+  </div>
+
+  <div id="torch" class="torch" hidden data-act="torch-off"><span>Torch</span></div>
+
+  <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
+  <input type="file" id="fileInput" hidden>
+  <div id="toast" role="status"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

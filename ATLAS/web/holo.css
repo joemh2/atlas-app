@@ -1,0 +1,177 @@
+/* ATLAS holo: projected-light HUD. Ice-blue light on near-black, glass panels held by corner brackets,
+   chamfered controls, glowing readouts. Loaded after hud.css; the colour part only applies to the holo theme,
+   the layout part (no shortcut chips, no hints, typing only when you type) applies to every theme. */
+
+:root[data-theme=holo] {
+  --bg: #02070b; --bg2: #041019; --ink: #dcf6ff; --dim: #7fa6b8; --faint: #3d5966;
+  --panel: rgba(6, 24, 35, .34); --panel2: rgba(8, 30, 44, .5); --line: rgba(110, 215, 255, .13); --line2: rgba(110, 215, 255, .27);
+  --acc: #3fd2ff; --a: 63, 210, 255; --acc2: #b2f1ff; --a2: 178, 241, 255;
+  --warn: #ffb347; --ok: #5cf2b0; --bad: #ff5a6a;
+  --glow: 0 0 6px rgba(63, 210, 255, .55), 0 0 18px rgba(63, 210, 255, .22);
+  --tglow: 0 0 8px rgba(63, 210, 255, .55), 0 0 22px rgba(63, 210, 255, .25);
+}
+:root { --glow: none; --tglow: none; --chamfer: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
+
+/* ---- the room: a light source behind the core, a faint grid, a slow scan */
+:root[data-theme=holo] body {
+  background:
+    radial-gradient(ellipse 60% 55% at 50% 42%, rgba(18, 110, 160, .17), transparent 70%),
+    radial-gradient(ellipse 120% 90% at 50% 50%, transparent 55%, rgba(0, 0, 0, .55)),
+    var(--bg);
+}
+:root[data-theme=holo] body::before {
+  background-image: linear-gradient(rgba(110, 215, 255, .045) 1px, transparent 1px), linear-gradient(90deg, rgba(110, 215, 255, .045) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+:root[data-theme=holo] body::after {
+  content: ""; position: fixed; left: 0; right: 0; top: -20vh; height: 20vh; pointer-events: none; z-index: 1;
+  background: linear-gradient(180deg, transparent, rgba(63, 210, 255, .028) 55%, rgba(63, 210, 255, .045) 75%, transparent);
+  animation: scan 11s linear infinite;
+}
+@keyframes scan { to { transform: translateY(140vh); } }
+
+/* ---- type and light */
+:root[data-theme=holo] #clock { color: var(--acc2); text-shadow: var(--tglow); }
+:root[data-theme=holo] #date, :root[data-theme=holo] .view-title { color: var(--dim); }
+:root[data-theme=holo] #status { color: var(--acc); text-shadow: var(--tglow); }
+:root[data-theme=holo] .wordmark.sm { color: var(--acc2); text-shadow: var(--tglow); }
+:root[data-theme=holo] .logo { border-color: var(--acc); box-shadow: var(--glow); }
+:root[data-theme=holo] .hello { color: var(--acc2); text-shadow: 0 0 16px rgba(63, 210, 255, .3); }
+:root[data-theme=holo] .facts b, :root[data-theme=holo] .gstats b, :root[data-theme=holo] .gauge-s .v { color: var(--ink); text-shadow: 0 0 12px rgba(63, 210, 255, .35); }
+:root[data-theme=holo] .msg.ai .who, :root[data-theme=holo] .msg .who { color: var(--acc); }
+:root[data-theme=holo] .msg.ai { border-left-color: rgba(63, 210, 255, .7); box-shadow: -1px 0 10px -4px rgba(63, 210, 255, .8); }
+:root[data-theme=holo] .msg.ai .txt { color: var(--ink); }
+:root[data-theme=holo] .msg.me { background: rgba(63, 210, 255, .06); border-color: rgba(63, 210, 255, .18); }
+:root[data-theme=holo] .pill.on { color: var(--ok); border-color: rgba(92, 242, 176, .35); text-shadow: 0 0 8px rgba(92, 242, 176, .5); }
+:root[data-theme=holo] ::selection { background: rgba(63, 210, 255, .3); }
+:root[data-theme=holo] * { scrollbar-color: #12313f transparent; }
+:root[data-theme=holo] ::-webkit-scrollbar-thumb { background: #12313f; }
+
+/* ---- panels: glass held by four corner brackets */
+:root[data-theme=holo] .panel {
+  --k: rgba(63, 210, 255, .75);
+  background:
+    linear-gradient(var(--k), var(--k)) 0 0 / 14px 1px no-repeat, linear-gradient(var(--k), var(--k)) 0 0 / 1px 14px no-repeat,
+    linear-gradient(var(--k), var(--k)) 100% 0 / 14px 1px no-repeat, linear-gradient(var(--k), var(--k)) 100% 0 / 1px 14px no-repeat,
+    linear-gradient(var(--k), var(--k)) 0 100% / 14px 1px no-repeat, linear-gradient(var(--k), var(--k)) 0 100% / 1px 14px no-repeat,
+    linear-gradient(var(--k), var(--k)) 100% 100% / 14px 1px no-repeat, linear-gradient(var(--k), var(--k)) 100% 100% / 1px 14px no-repeat,
+    linear-gradient(180deg, rgba(12, 46, 66, .32), rgba(3, 14, 22, .18) 60%, rgba(3, 14, 22, .28));
+  border: 1px solid rgba(63, 210, 255, .09); box-shadow: inset 0 0 50px rgba(63, 210, 255, .035);
+  backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+}
+:root[data-theme=holo] .panel::before {
+  color: var(--acc); text-shadow: var(--tglow); border-bottom: 0;
+  background: linear-gradient(90deg, rgba(63, 210, 255, .45), rgba(63, 210, 255, .05) 60%, transparent) bottom / 100% 1px no-repeat;
+}
+:root[data-theme=holo] .panel::after { width: 4px; height: 4px; box-shadow: var(--glow); animation: blink 2.8s steps(1) infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+:root[data-theme=holo] .view-head h2 { color: var(--acc2); text-shadow: var(--tglow); }
+:root[data-theme=holo] .card, :root[data-theme=holo] .facts div, :root[data-theme=holo] .gstats div { background: rgba(63, 210, 255, .03); border-color: rgba(63, 210, 255, .14); }
+
+/* ---- controls: chamfered, outlined in light */
+:root[data-theme=holo] .btn, :root[data-theme=holo] .pbtn, :root[data-theme=holo] .dev, :root[data-theme=holo] .dchip, :root[data-theme=holo] .chip,
+:root[data-theme=holo] .tile, :root[data-theme=holo] .seg button { clip-path: var(--chamfer); }
+:root[data-theme=holo] .btn { background: rgba(63, 210, 255, .05); border-color: rgba(63, 210, 255, .3); color: var(--ink); }
+:root[data-theme=holo] .btn:hover, :root[data-theme=holo] .pbtn:hover { background: rgba(63, 210, 255, .14); border-color: var(--acc); color: #fff; }
+:root[data-theme=holo] .btn.primary { background: rgba(63, 210, 255, .85); color: #001520; border-color: var(--acc); }
+:root[data-theme=holo] .btn.primary:hover { background: var(--acc2); }
+:root[data-theme=holo] .pbtn { background: rgba(63, 210, 255, .04); border-color: rgba(63, 210, 255, .22); color: var(--acc2); }
+:root[data-theme=holo] .pbtn svg { filter: drop-shadow(0 0 4px rgba(63, 210, 255, .7)); }
+:root[data-theme=holo] .icon-btn { background: transparent; border-color: rgba(63, 210, 255, .22); color: var(--dim); }
+:root[data-theme=holo] .icon-btn:hover { color: var(--acc2); border-color: var(--acc); }
+:root[data-theme=holo] .icon-btn[aria-pressed=true] { color: var(--acc); background: rgba(63, 210, 255, .1); box-shadow: var(--glow); }
+:root[data-theme=holo] .dev.on { border-color: var(--acc); background: rgba(63, 210, 255, .12); color: #fff; text-shadow: var(--tglow); }
+:root[data-theme=holo] .bar > i, :root[data-theme=holo] .meter .bar > i { box-shadow: var(--glow); }
+:root[data-theme=holo] .field input, :root[data-theme=holo] .field select, :root[data-theme=holo] .field textarea, :root[data-theme=holo] .inp {
+  background: rgba(2, 12, 18, .8); border-color: rgba(63, 210, 255, .22); }
+
+/* ---- rail: icons only, light on the current one */
+#rail button > span { display: none; }
+#rail { width: auto; }
+#rail button { width: 56px; padding: 13px 2px; }
+#rail button svg { width: 20px; height: 20px; }
+:root[data-theme=holo] #rail { border-right-color: rgba(63, 210, 255, .1); background: linear-gradient(90deg, rgba(63, 210, 255, .03), transparent); }
+:root[data-theme=holo] #rail button { color: #4f7584; }
+:root[data-theme=holo] #rail button:hover { color: var(--acc2); background: none; }
+:root[data-theme=holo] #rail button[aria-current=true] { color: var(--acc); background: radial-gradient(circle at 0 50%, rgba(63, 210, 255, .18), transparent 70%); }
+:root[data-theme=holo] #rail button[aria-current=true] svg { filter: drop-shadow(0 0 5px rgba(63, 210, 255, .9)); }
+:root[data-theme=holo] #rail button[aria-current=true]::before { box-shadow: var(--glow); }
+
+/* ---- top bar */
+:root[data-theme=holo] #top { border-bottom-color: rgba(63, 210, 255, .12); background: linear-gradient(180deg, rgba(63, 210, 255, .04), transparent); }
+:root[data-theme=holo] .winctl { border-left-color: rgba(63, 210, 255, .12); }
+
+/* ---- the core gets the room: no quick-action tiles, no shortcut chips, no hints */
+#tiles, #chips, .chips, #camBtn { display: none !important; }
+#coreWrap { margin-top: 6px; }
+:root[data-theme=holo] #caption { color: var(--acc2); text-shadow: 0 0 10px rgba(63, 210, 255, .35); }
+
+/* ---- typing: on a computer the command line only appears when you start typing */
+:root[data-theme=holo] #askForm { background: rgba(2, 12, 18, .85); border-color: rgba(63, 210, 255, .3); box-shadow: 0 0 30px rgba(63, 210, 255, .08); }
+:root[data-theme=holo] #askForm::before { color: var(--acc); text-shadow: var(--tglow); }
+:root[data-theme=holo] .mic { background: rgba(63, 210, 255, .85); color: #001520; }
+:root[data-theme=holo] #dock { border-top: 0; background: none; }
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+  html.typing-hidden #dock {
+    position: fixed; left: 50%; bottom: 26px; width: min(880px, 62vw); z-index: 40; padding: 0; border: 0; background: none;
+    transform: translate(-50%, 0); transition: opacity .18s ease, transform .18s ease;
+  }
+  html.typing-hidden #dock:not(.typing) { opacity: 0; transform: translate(-50%, 12px); pointer-events: none; }
+  html.typing-hidden #askForm { max-width: none; box-shadow: 0 0 40px rgba(var(--a), .12), 0 20px 60px rgba(0, 0, 0, .6); }
+}
+
+/* ---- telemetry, processes, console */
+:root[data-theme=holo] .tcell { background: rgba(63, 210, 255, .025); border-color: rgba(63, 210, 255, .13); }
+:root[data-theme=holo] .tcell b, :root[data-theme=holo] .tcell .v { text-shadow: 0 0 12px rgba(63, 210, 255, .35); }
+:root[data-theme=holo] .term { background: rgba(1, 8, 12, .7); border-color: rgba(63, 210, 255, .14); }
+
+/* ---- sheets, palette, toast */
+:root[data-theme=holo] .sheet { background: rgba(0, 6, 10, .65); }
+:root[data-theme=holo] .sheet-card, :root[data-theme=holo] .sheet-card > header { background: rgba(3, 14, 21, .96); border-color: rgba(63, 210, 255, .22); }
+:root[data-theme=holo] .sheet-card h3 { color: var(--acc); text-shadow: var(--tglow); border-top-color: rgba(63, 210, 255, .12); }
+:root[data-theme=holo] .pal-card { background: rgba(3, 14, 21, .97); border-color: rgba(63, 210, 255, .35); box-shadow: 0 0 60px rgba(63, 210, 255, .12), 0 30px 80px rgba(0, 0, 0, .7); }
+:root[data-theme=holo] #toast { background: rgba(3, 16, 24, .95); border-color: rgba(63, 210, 255, .3); color: var(--acc2); }
+
+/* ---- start-up */
+:root[data-theme=holo] #boot { background: radial-gradient(ellipse 55% 50% at 50% 40%, rgba(18, 110, 160, .16), transparent 70%), #01060a; }
+:root[data-theme=holo] #bootReticle { filter: drop-shadow(0 0 5px rgba(63, 210, 255, .55)); }
+:root[data-theme=holo] .b-word { color: var(--acc2); text-shadow: var(--tglow); }
+:root[data-theme=holo] .b-bar > i { box-shadow: var(--glow); }
+:root[data-theme=holo] .b-state { text-shadow: var(--tglow); }
+
+/* ---- listening for the wake word */
+#handsBtn[aria-pressed=true]::after { content: ""; position: absolute; right: 5px; top: 5px; width: 4px; height: 4px; background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+#handsBtn { position: relative; }
+
+@media (prefers-reduced-motion: reduce) { :root[data-theme=holo] body::after, :root[data-theme=holo] .panel::after { animation: none; } }
+
+/* ---- panels ATLAS added to itself */
+.mod-frame { display: block; width: 100%; height: 48px; border: 0; background: transparent; color-scheme: dark; }
+.mod-err { margin-top: 6px; color: var(--bad); font: 11px/1.4 var(--code, monospace); }
+
+/* ---- moving parts: a light tracing each panel's edge, panels assembling when a screen opens, live hover */
+#holoBg { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; pointer-events: none; }
+#app { position: relative; z-index: 1; }
+.panel { position: relative; overflow: hidden; transition: box-shadow .3s ease, border-color .3s ease; }
+.panel::after {
+  content: ""; position: absolute; top: 0; left: 0; width: 26%; height: 1px; z-index: 2; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(var(--a), .95), transparent); box-shadow: 0 0 8px rgba(var(--a), .8);
+  animation: trace 7s linear infinite; opacity: 0;
+}
+.panel:nth-of-type(2n)::after { animation-delay: -2.3s; animation-duration: 8.5s; }
+.panel:nth-of-type(3n)::after { animation-delay: -4.9s; animation-duration: 6.2s; }
+@keyframes trace { 0% { transform: translateX(-110%); opacity: 0; } 8% { opacity: 1; } 55% { transform: translateX(400%); opacity: 1; } 56%, 100% { transform: translateX(400%); opacity: 0; } }
+:root[data-theme=holo] .panel:hover { border-color: rgba(var(--a), .3); box-shadow: inset 0 0 60px rgba(var(--a), .07), 0 0 24px rgba(var(--a), .08); }
+.view.on .panel { animation: assemble .55s cubic-bezier(.2, .8, .2, 1) both; }
+.view.on .panel:nth-of-type(2) { animation-delay: .06s; } .view.on .panel:nth-of-type(3) { animation-delay: .12s; }
+.view.on .panel:nth-of-type(4) { animation-delay: .18s; } .view.on .panel:nth-of-type(5) { animation-delay: .24s; }
+@keyframes assemble {
+  0% { opacity: 0; clip-path: inset(0 100% 0 0); transform: translateX(-8px); filter: brightness(2.2); }
+  40% { opacity: 1; clip-path: inset(0 0 0 0); filter: brightness(1.6); }
+  55% { opacity: .55; } 70% { opacity: 1; filter: brightness(1.2); }
+  100% { transform: none; filter: none; }
+}
+#clock { animation: flick 9s steps(1) infinite; }
+@keyframes flick { 0%, 96%, 100% { opacity: 1; } 97% { opacity: .55; } 98% { opacity: 1; } 99% { opacity: .75; } }
+@media (prefers-reduced-motion: reduce) { .panel::after, .view.on .panel, #clock { animation: none !important; } }
+:root[data-motion=reduced] .panel::after, :root[data-motion=reduced] .view.on .panel, :root[data-motion=reduced] #clock { animation: none !important; }

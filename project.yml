@@ -1,0 +1,100 @@
+# XcodeGen project for the ATLAS iPhone app. GitHub builds it for you (see .github/workflows/build-ios.yml).
+name: ATLAS
+options:
+  bundleIdPrefix: com.atlas
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "4.1.0"
+    CURRENT_PROJECT_VERSION: "5"
+targets:
+  ATLAS:
+    type: application
+    platform: iOS
+    sources:
+      - path: ATLAS
+        excludes:
+          - "web/**"
+          - "*.entitlements"
+      # ATLAS's page, carried in the app for the very first start (after that the app keeps its own copy from the PC)
+      - path: ATLAS/web
+        type: folder
+        buildPhase: resources
+      - path: Shared
+    dependencies:
+      # the Home Screen widget, carried inside the app
+      - target: ATLASWidget
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.atlas.assistant
+        PRODUCT_NAME: ATLAS
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""
+        ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+    info:
+      path: ATLAS/Info.plist
+      properties:
+        CFBundleDisplayName: ATLAS
+        CFBundleName: ATLAS
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIViewControllerBasedStatusBarAppearance: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes:
+          - audio
+        NSMicrophoneUsageDescription: ATLAS listens when you talk to it.
+        NSSpeechRecognitionUsageDescription: ATLAS turns what you say into text, on this iPhone where possible.
+        NSCameraUsageDescription: ATLAS can look through the camera when you ask what something is.
+        NSLocationWhenInUseUsageDescription: ATLAS uses your location for local weather and drive mode.
+        NSLocalNetworkUsageDescription: ATLAS connects to your PC on your home network.
+        NSPhotoLibraryAddUsageDescription: ATLAS can save pictures you ask it to keep.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsArbitraryLoadsInWebContent: true
+          NSAllowsLocalNetworking: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.atlas.assistant
+            CFBundleURLSchemes:
+              - atlasapp
+  # The Home Screen and Lock Screen widget. It shares an app group with the app (AltStore registers it when it installs).
+  ATLASWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+        excludes:
+          - "*.entitlements"
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.atlas.assistant.widget
+        PRODUCT_NAME: ATLASWidget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""
+        SKIP_INSTALL: "YES"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: ATLAS
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

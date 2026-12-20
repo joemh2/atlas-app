@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en-GB" data-theme="ion">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#04080d">
+  <title>Set up ATLAS on your phone</title>
+  <link rel="stylesheet" href="app.css">
+  <style>
+    body { overflow: auto; }
+    main { max-width: 620px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 18px max(40px, env(safe-area-inset-bottom)); display: grid; gap: 18px; }
+    .head { text-align: center; display: grid; gap: 6px; justify-items: center; margin-bottom: 6px; }
+    .wordmark { font-size: 34px; }
+    .panel p { margin: 0 0 10px; }
+    .ok { color: var(--ok); } .bad { color: var(--warn); }
+    details summary { cursor: pointer; color: var(--dim); }
+    .android { display: none; }
+    body.is-android .android { display: block; } body.is-android .ios { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="head">
+      <h1 class="wordmark">ATLAS</h1>
+      <p class="tag">Phone setup</p>
+      <p class="hint">About a minute, one time only.</p>
+    </div>
+
+    <section class="panel" data-title="Step 1 · Allow a secure connection" id="step1">
+      <p>Safari only lets the in-app microphone work over a secure connection. Your computer made its own private certificate for this. Install it once:</p>
+      <a class="btn primary" href="/cert" id="certLink">Download certificate</a>
+      <ol class="steps ios">
+        <li>Tap <b>Allow</b>, then <b>Close</b>.</li>
+        <li>Open the <b>Settings</b> app and tap <b>Profile Downloaded</b> near the top. (Or go to General, then VPN and Device Management.) Tap <b>Install</b>.</li>
+        <li>Then go to <b>Settings</b>, <b>General</b>, <b>About</b>, <b>Certificate Trust Settings</b>, and switch on <b>ATLAS Local CA</b>.</li>
+        <li>Come back to this page.</li>
+      </ol>
+      <ol class="steps android">
+        <li>Open <b>Settings</b>, search for <b>CA certificate</b> and choose <b>Install a certificate</b>, then <b>CA certificate</b>.</li>
+        <li>Pick the <b>ATLAS-certificate</b> file you just downloaded.</li>
+        <li>Come back to this page.</li>
+      </ol>
+      <p class="small muted" style="margin-top:12px">The certificate is made on your own computer and only works for ATLAS on your home network.</p>
+    </section>
+
+    <section class="panel" data-title="Step 2 · Check">
+      <p id="check">Checking the secure connection…</p>
+      <button class="btn sm" id="recheck">Check again</button>
+    </section>
+
+    <section class="panel" data-title="Step 3 · Open and install">
+      <a class="btn primary big" id="openSecure" href="/">Open ATLAS</a>
+      <ol class="steps ios" style="margin-top:14px">
+        <li>In ATLAS, tap the <b>Share</b> button in Safari.</li>
+        <li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+        <li>ATLAS now opens from your home screen like an app.</li>
+      </ol>
+      <ol class="steps android" style="margin-top:14px">
+        <li>In Chrome, tap the <b>⋮</b> menu.</li>
+        <li>Choose <b>Install app</b> or <b>Add to Home screen</b>.</li>
+      </ol>
+    </section>
+
+    <details>
+      <summary>Skip the certificate</summary>
+      <p class="small muted">ATLAS still works without it. The microphone button in the app won't work, but you can dictate with the microphone key on your keyboard.</p>
+      <a class="btn" id="openPlain" href="/">Open without the in-app microphone</a>
+    </details>
+  </main>
+  <script>
+    {
+      if (/Android/i.test(navigator.userAgent)) document.body.classList.add('is-android');
+      const pin = (/pair=(\d{6})/.exec(location.hash) || [])[1] || '';
+      const tail = pin ? '#pair=' + pin : '';
+      const check = document.getElementById('check');
+      document.getElementById('openPlain').href = '/' + tail;
+      let securePort = null;
+      const test = async () => {
+        if (!securePort) return;
+        check.textContent = 'Checking the secure connection…'; check.className = '';
+        try {
+          await fetch(`https://${location.hostname}:${securePort}/api/ping?t=${Date.now()}`, { mode: 'no-cors', cache: 'no-store' });
+          check.textContent = '✓ Secure connection is ready. Go to step 3.'; check.className = 'ok';
+        } catch {
+          check.textContent = 'Not trusted yet. Finish step 1, then tap Check again.'; check.className = 'bad';
+        }
+      };
+      fetch('/api/info').then(r => r.json()).then(info => {
+        securePort = info.https_port;
+        if (!securePort) {
+          document.getElementById('step1').hidden = true;
+          check.textContent = 'Secure connection is not available on this computer, so the in-app microphone is off. Use the keyboard microphone instead.';
+          document.getElementById('openSecure').href = '/' + tail;
+          return;
+        }
+        document.getElementById('openSecure').href = `https://${location.hostname}:${securePort}/${tail}`;
+        test();
+      }).catch(() => { check.textContent = "Can't reach your computer. Make sure ATLAS is running and both devices are on the same Wi-Fi."; check.className = 'bad'; });
+      document.getElementById('recheck').addEventListener('click', test);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) test(); });
+    }
+  </script>
+</body>
+</html>

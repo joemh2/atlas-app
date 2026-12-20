@@ -1,0 +1,48 @@
+/* Type. On the PC: Windows' own Bahnschrift, a DIN engineering face, set semi-condensed; labels condensed and in
+   capitals, figures tabular. On the phone the bundled Atlas Sans (a Fira Sans subset) stands in. Only the console,
+   process table and start-up log use a monospace. */
+@font-face { font-family: "Atlas Sans"; src: url(fonts/atlas-sans-300.woff) format("woff"); font-weight: 300; font-display: swap; }
+@font-face { font-family: "Atlas Sans"; src: url(fonts/atlas-sans-400.woff) format("woff"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Atlas Sans"; src: url(fonts/atlas-sans-500.woff) format("woff"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Atlas Code"; src: url(fonts/atlas-code-400.woff) format("woff"); font-weight: 400; font-display: swap; }
+
+:root {
+  --ui: "Bahnschrift", "Atlas Sans", -apple-system, "Segoe UI", sans-serif;
+  --mono: var(--ui); --num: var(--ui); --display: var(--ui);
+  --code: "Cascadia Mono", "Consolas", "Atlas Code", ui-monospace, monospace;
+}
+html { font-stretch: 87.5%; font-synthesis: none; }
+body { font-family: var(--ui); font-weight: 400; }
+button, input, select, textarea { font-family: inherit; font-stretch: inherit; }
+
+/* instrument labels: condensed capitals */
+.wordmark, .pill, .view-title, #status, .msg .who, .chip, .tile, .btn, .seg button, .kv dt, .panel::before, .sheet-card h2, .sheet-card h3,
+.field > span, #rail button, .facts span, .gstats span, .gauge-s span, #date, .b-top, .b-state, .view-head h2, .pbtn, #toast, .dchip, .tag-s,
+.empty, .gauges span, .tcell span, .lines, .bus, .np .ar, #bootBtn {
+  font-family: var(--ui); font-stretch: 75%; font-weight: 400;
+}
+.panel::before { letter-spacing: .2em; font-size: 11px; }
+#status { letter-spacing: .38em; font-size: 12px; }
+.btn, .pbtn, .chip, .seg button { letter-spacing: .14em; font-size: 12px; }
+#date { letter-spacing: .24em; font-size: 11.5px; }
+.view-head h2, .sheet-card h2 { letter-spacing: .3em; font-size: 14px; }
+.wordmark { font-weight: 300; letter-spacing: .55em; }
+
+/* readouts */
+#clock { font: 300 46px/1 var(--ui); font-stretch: 75%; letter-spacing: .03em; font-variant-numeric: tabular-nums;
+  -webkit-mask-image: none; mask-image: none; }
+.hello { font: 300 30px/1.15 var(--ui); font-stretch: 87.5%; letter-spacing: .01em; }
+.facts b, .gstats b, .gauge-s .v, .gauge .big, .today-wx .t, .tcell b, .tcell .v, .ring-time {
+  font-family: var(--ui); font-weight: 300; font-stretch: 75%; font-variant-numeric: tabular-nums; }
+.msg.ai .txt { font-size: 16.5px; line-height: 1.5; }
+.msg.me { font-size: 15px; }
+#ask { font: 15.5px/1.4 var(--ui); font-stretch: 87.5%; }
+.b-word { font-family: var(--ui); font-weight: 300; font-stretch: 75%; letter-spacing: .62em; }
+
+/* code */
+.term, .term *, #termIn, .ptable, .ptable *, .b-log, .b-log *, pre, code, .kv dd.code {
+  font-family: var(--code); font-stretch: normal; letter-spacing: 0; }
+
+/* no soft, rounded "app" shapes: square corners everywhere, circles only where a circle means something */
+*, *::before, *::after { border-radius: 0 !important; }
+#tabbar .talk, .breathe-circle, .swatch, .dot, .live-dot { border-radius: 50% !important; }
