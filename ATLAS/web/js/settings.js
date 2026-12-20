@@ -51,6 +51,7 @@ export function openSettings(A, section) {
     ${api.info?.ear ? pauseField(api.info.ear.pause) : ''}
     ${isHost && api.info?.ear?.available ? hearingBlock() : ''}
     ${isHost && api.info?.ear?.available ? tog('earTick', 'Sound when I hear my name', dev.earTick !== false) : ''}
+    ${isHost && api.info?.ear?.available ? tog('wakeStrict', 'Strict wake word: only “Atlas” itself wakes it, not sound-alikes like “at last”', api.info.ear.strict !== false) : ''}
     ${tog('followUp', 'Follow-up window', dev.followUp !== false, 'Listens for ~7 s after each reply; no wake word needed.')}
     ${tog('bargeIn', 'Let me interrupt', dev.bargeIn !== false, 'Start talking while ATLAS is speaking and it stops to listen. Needs Whisper on your PC; works best with headphones.')}
     <label class="field"><span>Speech recognition</span><select data-d="stt">${opt('auto', 'Automatic (best available)', dev.stt || 'auto')}${opt('whisper', 'Whisper on my PC (most accurate, works offline)', dev.stt)}${opt('browser', "This device's speech recognition", dev.stt)}</select></label>
@@ -249,6 +250,7 @@ export function openSettings(A, section) {
     $$('[data-d]', body).forEach(el => el.addEventListener(el.type === 'range' ? 'input' : 'change', () => {
       const k = el.dataset.d;
       if (k === 'handsFree') { if (!A.setHandsFree(el.checked)) el.checked = false; return; }
+      if (k === 'wakeStrict') { api.post('/api/ear', { strict: el.checked }).then(() => ui.toast(el.checked ? 'Strict: only “Atlas” wakes it' : 'Sound-alikes count too')).catch(() => { }); return; }
       if (k === 'motion') { store.setDev('motion', el.checked ? 'reduced' : 'full'); A.setTheme(store.dev.theme); return; }
       if (k === 'look') { store.setDev('look', el.checked ? 'film' : 'plain'); A.setTheme(store.dev.theme); return; }
       const v = el.type === 'checkbox' ? el.checked : el.type === 'range' ? Number(el.value) : el.value;
@@ -683,8 +685,15 @@ function extrasSection() {
     ${tog('heads_leave', 'When to leave for things in my calendar (live TfL times)', true, '', 'data-x')}
     ${tog('heads_birthdays', 'Birthdays coming up (a week before, the day before, on the day)', true, '', 'data-x')}
     ${tog('heads_welcome', 'Catch me up when I come back to the PC after a few hours', true, '', 'data-x')}
-    ${tog('ideas_on', 'Think up new features for itself and suggest them (one idea a day at most)', true, '', 'data-x')}
-    ${tog('ideas_auto', 'Build its own ideas without asking (one a week at most; it restarts for a few seconds; “undo the last upgrade” removes it)', false, '', 'data-x')}
+    ${tog('ideas_on', 'Think up new features for itself and suggest them', true, '', 'data-x')}
+    ${tog('ideas_auto', 'Build its own ideas without asking (when you’re not busy; it restarts for a few seconds each time; “undo the last upgrade” removes one)', false, '', 'data-x')}
+    <label class="field"><span>New ideas a day</span><select id="xIdeasN">${[1, 2, 3, 5, 10].map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>
+    ${tog('game_boost', 'Game boost: while you play, ATLAS’s AI and studio voice step off the graphics card (the standard voice speaks meanwhile)', true, '', 'data-x')}
+    ${tog('discord_afk', 'Tell my Discord call when I go AFK, and when I’m back', true, '', 'data-x')}
+    ${tog('habits_nudge', 'An evening nudge when a habit streak is on the line', true, '', 'data-x')}
+    ${tog('free_games_heads', 'Tell me when new games go free on Epic', true, '', 'data-x')}
+    ${tog('free_games_discord', 'Post the free games in my Discord server too', false, '', 'data-x')}
+    ${tog('wrapped_sunday', 'My week, wrapped, on Sunday evenings', true, '', 'data-x')}
     <label class="field"><span>My usual lines (one per line, e.g. southeastern, northern, district)</span><textarea id="xLines" rows="2" spellcheck="false"></textarea></label>
     <h3 id="s-docs">Your documents</h3>
     <p class="small muted" style="margin:0 0 6px">“Find the letter from the council” or “what does my tenancy say about notice?” ATLAS reads Word, PowerPoint, Excel, text and PDF files while the PC is idle. Empty = Documents, Desktop and Downloads.</p>
@@ -715,14 +724,15 @@ function bindExtras(body) {
     const st = r.settings || {};
     $('#xStyle', body).value = st.persona_style || 'balanced'; $('#xLen', body).value = st.persona_length || 'normal';
     $('#xClip', body).value = st.clip_with || 'auto';
-    for (const k of ['heads_mail', 'heads_downloads', 'heads_football', 'heads_driver', 'heads_rain', 'heads_trains', 'heads_leave', 'heads_birthdays', 'heads_welcome', 'ideas_on', 'ideas_auto', 'photo_search', 'backup_on']) {
-      const el = $(`[data-x="${k}"]`, body); if (el) el.checked = st[k] !== false && !((k === 'photo_search' || k === 'ideas_auto') && st[k] !== true);
+    for (const k of ['heads_mail', 'heads_downloads', 'heads_football', 'heads_driver', 'heads_rain', 'heads_trains', 'heads_leave', 'heads_birthdays', 'heads_welcome', 'ideas_on', 'ideas_auto', 'game_boost', 'discord_afk', 'habits_nudge', 'free_games_heads', 'free_games_discord', 'wrapped_sunday', 'photo_search', 'backup_on']) {
+      const el = $(`[data-x="${k}"]`, body); if (el) el.checked = st[k] !== false && !(['photo_search', 'ideas_auto', 'free_games_discord'].includes(k) && st[k] !== true);
     }
     if (document.activeElement !== $('#xCals', body)) $('#xCals', body).value = (st.calendar_urls || []).join('\n');
     if (document.activeElement !== $('#xPhotoDirs', body)) $('#xPhotoDirs', body).value = (st.photo_folders || []).join('\n');
     if (document.activeElement !== $('#xBkDirs', body)) $('#xBkDirs', body).value = (st.backup_folders || []).join('\n');
     if (document.activeElement !== $('#xBkDest', body)) $('#xBkDest', body).value = st.backup_dest || '';
     if (document.activeElement !== $('#xLines', body)) $('#xLines', body).value = (st.commute_lines || []).join('\n');
+    if (document.activeElement !== $('#xIdeasN', body)) $('#xIdeasN', body).value = String(st.ideas_per_day || 5);
     if (document.activeElement !== $('#xDocDirs', body)) $('#xDocDirs', body).value = (st.doc_folders || []).join('\n');
     const d = r.docs || {};
     $('#xDocState', body).textContent = d.documents != null ? `${d.documents} documents read${d.pdf === false ? ' · PDFs need the PDF reader (run Start ATLAS again to add it)' : ''}` : '';
@@ -742,6 +752,7 @@ function bindExtras(body) {
   $('#xCalSave', body).addEventListener('click', () => { $('#xCalState', body).textContent = 'checking…'; post({ calendar_urls: $('#xCals', body).value }); });
   $('#xPhotoDirs', body).addEventListener('change', e => post({ photo_folders: e.target.value }, 'Saved'));
   $('#xLines', body).addEventListener('change', e => post({ commute_lines: e.target.value }, 'Saved'));
+  $('#xIdeasN', body).addEventListener('change', e => post({ ideas_per_day: Number(e.target.value) }, 'Saved'));
   $('#xDocDirs', body).addEventListener('change', e => post({ doc_folders: e.target.value }, 'Saved'));
   $('#xBkSave', body).addEventListener('click', () => post({ backup_folders: $('#xBkDirs', body).value, backup_dest: $('#xBkDest', body).value.trim() }, 'Saved'));
   $('#xBkNow', body).addEventListener('click', () => post({ backup_folders: $('#xBkDirs', body).value, backup_dest: $('#xBkDest', body).value.trim(), backup_now: true }, 'Backing up'));
@@ -764,7 +775,7 @@ function discordSection() {
     <div class="row gap" style="margin:6px 0 4px"><button class="btn sm" id="dcSave">Save</button><button class="btn sm" id="dcForget">Remove</button></div>
     ${tog('discord_on', 'Discord bot on', true, '', 'data-dc')}
     ${tog('discord_follow', 'Join my calls by itself when I join a voice channel', false, '', 'data-dc')}
-    ${tog('discord_hear', 'Experimental: hear the call, so friends can ask ATLAS things too (if nobody can hear ATLAS with this on, turn it off)', false, '', 'data-dc')}
+    ${tog('discord_hear', 'Friends can talk to ATLAS too: it hears the call through your PC’s speakers or headset, so they just say “Atlas, …” (Windows). Typing /ask or @ATLAS always works.', false, '', 'data-dc')}
     ${tog('discord_read', 'Read text channels, for “catch me up on the server” (first switch on Message Content Intent: discord.com/developers > your app > Bot)', false, '', 'data-dc')}
     <p class="small muted" style="margin:0 0 6px">For game nights and posting, press “Add ATLAS to a server” again once and accept: it asks for the new permissions.</p>
     <p class="small" id="dcState">…</p>

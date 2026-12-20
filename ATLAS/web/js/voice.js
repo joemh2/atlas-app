@@ -104,6 +104,10 @@ export const voice = {
   enqueue(sentence, lang = '') {
     sentence = speakable(sentence);
     if (!sentence || !store.dev.speak) return;
+    if (this.part === 0 && sentence.length > 70) {   // the first words of an answer come out sooner
+      const cut = sentence.slice(18, 60).search(/[,;:\u2013\u2014] /);
+      if (cut >= 0) { const at = 18 + cut + 1; this.enqueue(sentence.slice(0, at), lang); return this.enqueue(sentence.slice(at).trim(), lang); }
+    }
     const item = { text: sentence, lang, audio: this.useNeural() ? this.fetchNeural(sentence, this.gen, this.part++, lang) : null };
     this.queue.push(item);
     if (!this.running) this.run();
@@ -144,16 +148,17 @@ export const voice = {
   async fetchNeural(text, answer = this.gen, part = 0, lang = '') {
     this.making = (this.making || 0) + 1;
     try {
-      const res = await api.req('/api/tts', { method: 'POST', body: { text, speed: store.dev.rate || 1, screen: this.screen, answer, part, ...(lang ? { lang } : {}) }, raw: true, timeout: 20000 });
+      let res;
+      try {
+        res = await api.req('/api/tts', { method: 'POST', body: { text, speed: store.dev.rate || 1, screen: this.screen, answer, part, ...(lang ? { lang } : {}) }, raw: true, timeout: 20000 });
+      } catch (e) {
+        // the PC didn't answer in time: its standard voice straight away (the device's own voice can be silent in the desktop app)
+        if (typeof e?.code === 'number' || answer !== this.gen) return null;   // a real error, or cut off: nothing more to say
+        res = await api.req('/api/tts', { method: 'POST', body: { text, speed: store.dev.rate || 1, voice: 'local' }, raw: true, timeout: 15000 });
+      }
       const arr = await res.arrayBuffer();
       return await new Promise((ok, bad) => this.ctx.decodeAudioData(arr, ok, bad));
-    } catch {
-      if (answer !== this.gen) return null;   // cut off: nothing more to say
-      try {   // the PC's standard voice straight away (the device's own voice can be silent in the desktop app)
-        const res = await api.req('/api/tts', { method: 'POST', body: { text, speed: store.dev.rate || 1, voice: 'local' }, raw: true, timeout: 15000 });
-        const arr = await res.arrayBuffer();
-        return await new Promise((ok, bad) => this.ctx.decodeAudioData(arr, ok, bad));
-      } catch { return null; }
+    } catch { return null;
     } finally { this.making--; }
   },
   // Settings: hear a voice before choosing it
@@ -398,8 +403,8 @@ if (voice.canSpeak) {
   speechSynthesis.addEventListener?.('voiceschanged', () => voice.emit());
 }
 
-native.on('partial', t => voice._partial?.(t));
-native.on('listening', on => voice.setListening(!!on));
+native.on('partial', t => voice._partial?.(typeof t === 'string' ? t : String(t?.text ?? '')));
+native.on('listening', on => voice.setListening(on !== null && typeof on === 'object' ? !!on.on : !!on));
 
 
 // how to say names the device's voice gets wrong (the PC's voice does the same on its side)

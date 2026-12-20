@@ -1,6 +1,7 @@
 // ATLAS app: start-up, listening, timers, alarms, camera, weather and links to your computer.
 import { $, $$, uid, dayKey, fmtTime, fmtDateSpoken, fmtDur, fmtWhen, pick, sleep, cap, fmtNum, relDay, addDays, esc, startOfDay, distKm } from './util.js';
 import { api, isHost } from './api.js';
+import { ambient } from './ambient.js';
 import { store } from './store.js';
 import { voice, iOS } from './voice.js';
 import { core } from './core.js';
@@ -605,7 +606,7 @@ async function converse(text, source) {
     const media = /\b(play|playing|resume|unpause|put on|youtube|spotify|netflix|twitch|watch|film|movie)\b/i.test(text);
     if (r && earActive() && (r.expectReply || (store.dev.followUp !== false && !media))) {
       const secs = r.expectReply ? 10 : 7;
-      api.post('/api/ear', { mute: false, follow: secs }).catch(() => { });
+      api.post('/api/ear', { mute: false, follow: secs, asked: !!r.expectReply }).catch(() => { });   // only an answer to a question takes anything
       earListen(true, secs);
     }
     return r;
@@ -1388,11 +1389,18 @@ function wire() {
       const n = store.d.notice;
       if (n && n.t > lastNotice && Date.now() - n.t < 10 * 60e3) {
         lastNotice = n.t; save('atlas.lastNotice', n.t);
-        ui.addAi(n.text, n.kind === 'research' ? { card: { type: 'actions', buttons: [{ label: 'Read it to me', say: 'read me the latest research', primary: true }] } } : {});
-        ui.liveCaption(n.text, true);
-        if (n.kind === 'interpret') voice.speak(n.text, { flush: true, lang: n.lang || '' });   // the interpreter: straight away, in that language
-        else { voice.sfx('wake'); if (!voice.speaking && !voice.listening) voice.speak(n.text, { flush: false }); }
-        notify('ATLAS', n.text);
+        const here = n.host === undefined || n.host === isHost;   // ambient sound and reading out: on the device that asked
+        if (n.kind === 'ambient') { if (here) ambient.set(n.sound, n.minutes); }
+        else if (n.kind === 'read') {
+          if (here && !n.text) voice.stop();
+          else if (here) { ui.addAi('Reading: ' + (n.title || 'that') + '. Say “stop” to stop.'); voice.speak(n.text, { flush: true }); }
+        } else {
+          ui.addAi(n.text, n.kind === 'research' ? { card: { type: 'actions', buttons: [{ label: 'Read it to me', say: 'read me the latest research', primary: true }] } } : {});
+          ui.liveCaption(n.text, true);
+          if (n.kind === 'interpret') voice.speak(n.text, { flush: true, lang: n.lang || '' });   // the interpreter: straight away, in that language
+          else { voice.sfx('wake'); if (!voice.speaking && !voice.listening) voice.speak(n.text, { flush: false }); }
+          notify('ATLAS', n.text);
+        }
       }
     }
     if (keys.includes('pilot')) showPilot(store.d.pilot);

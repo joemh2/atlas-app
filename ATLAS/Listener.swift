@@ -4,7 +4,7 @@ import Speech
 
 /// Speech recognition with the iPhone's own engine (on the device when it can). Everything runs on the main queue.
 final class Listener: @unchecked Sendable {
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var tapped = false
@@ -62,6 +62,7 @@ final class Listener: @unchecked Sendable {
         }
         request = req
 
+        engine = AVAudioEngine()   // fresh each time: a reused engine can keep an old microphone format and crash
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0 else {

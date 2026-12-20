@@ -272,11 +272,11 @@ export function createBrain(A) {
       const flush = force => {
         for (; ;) {
           let x = /^([\s\S]*?[.!?])(\s+|$)/.exec(buf);
-          if (!spoke && !force && (!x || !x[2]) && buf.length > 70) {  // a long first sentence: start at its first pause
-            const c = /^([\s\S]{28,}?[,;:\u2014])\s+/.exec(buf);
+          if (!spoke && !force && (!x || !x[2]) && buf.length > 50) {  // a long first sentence: start at its first pause
+            const c = /^([\s\S]{18,}?[,;:\u2014])\s+/.exec(buf);
             if (c) x = [c[0], c[1], ' '];
           }
-          if (!x || (x[1].trim().length < 14 && !force)) break;
+          if (!x || (x[1].trim().length < (spoke ? 14 : 4) && !force)) break;   // a short first sentence ("Done.") goes straight out
           if (!x[2] && !force) break;
           voice.enqueue(x[1]); spoke++; buf = buf.slice(x[0].length);
         }

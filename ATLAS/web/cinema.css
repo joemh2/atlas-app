@@ -131,3 +131,11 @@ html[data-look="film"] #telemetry .rec::before { content: "\25CF "; animation: f
 }
 html[data-look="film"][data-motion="reduced"] body::after, html[data-look="film"][data-motion="reduced"] #coreWrap::before,
 html[data-look="film"][data-motion="reduced"] .panel::after, html[data-look="film"][data-motion="reduced"] .msg.ai:last-child .txt { animation: none; }
+
+/* ---- phones: steadier and cleaner (4.1.4) */
+@media (max-width: 720px) {
+  #boot { background: #02080c !important; }
+  *, *::before, *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  html[data-look="film"] body::after { animation: none !important; opacity: .35; }
+  html[data-look="film"] #coreWrap::before, html[data-look="film"] .panel::after { animation: none !important; }
+}

@@ -1,3 +1,5 @@
+
+const PHONE = matchMedia('(max-width: 720px)').matches || /iPhone|iPad|Android/.test(navigator.userAgent);
 // The centre instrument. Concentric rings that turn at their own speeds, live CPU / GPU / memory arcs,
 // a radial waveform that follows the voice, and a soft light behind it all. Drawn additively so it reads
 // as projected light rather than paint. Idle it drifts; listening, thinking and speaking each move differently.
@@ -59,6 +61,8 @@ export const core = {
 
   frame(t) {
     this.raf = requestAnimationFrame(tt => this.frame(tt));
+    if (PHONE && (document.hidden || t - (this.lastT || 0) < 32)) return;   // phones: 30 frames a second is plenty
+    this.lastT = t;
     const { ctx, w, h, dpr } = this;
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

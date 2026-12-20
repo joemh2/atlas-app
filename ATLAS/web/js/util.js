@@ -323,7 +323,8 @@ export function splitSentences(text) {
   if (cur.trim()) out.push(cur.trim());
   const merged = [];
   for (const s of out) {
-    if (merged.length && (merged.at(-1).length < 28 || s.length < 8)) merged[merged.length - 1] += ' ' + s;
+    // a short first sentence goes out on its own (it's spoken soonest); later short ones join the next
+    if (merged.length > 1 && (merged.at(-1).length < 28 || s.length < 8)) merged[merged.length - 1] += ' ' + s;
     else merged.push(s);
   }
   return merged;
