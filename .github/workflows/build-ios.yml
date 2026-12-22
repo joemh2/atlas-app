@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26   # Xcode 26: needed for the iOS 26 call screen and on-device AI
     steps:
       - uses: actions/checkout@v4
 
@@ -31,7 +31,11 @@ jobs:
           }
           # ATLAS's call alert and on-device AI use iOS 26 when this Mac's Xcode has it; if those parts won't build here,
           # build again without them (calls then ring as notifications; with no PC and no internet ATLAS needs Claude)
-          build || build SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) NO_ALARMKIT NO_FM'
+          xcodebuild -version
+          build && echo "Built with everything." \
+            || { build SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) NO_FM' && echo "::warning::Built without the on-device AI."; } \
+            || { build SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) NO_ALARMKIT' && echo "::warning::Built without the full-screen call alert."; } \
+            || { build SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) NO_ALARMKIT NO_FM' && echo "::warning::Built without the iOS 26 extras."; }
 
       - name: Package ATLAS.ipa
         run: |

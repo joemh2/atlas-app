@@ -1,5 +1,5 @@
 // Your data. Kept on this device and synced through the computer so phone and PC share it.
-import { api } from './api.js';
+import { api, isHost } from './api.js';
 import { uid, dayKey } from './util.js';
 
 const KEY = 'atlas.data.v1', META = 'atlas.meta.v1', DEV = 'atlas.device.v1', REV = 'atlas.rev.v1';
@@ -114,7 +114,7 @@ export const store = {
 
   startSync() {
     this.pull(true);
-    setInterval(() => { if (!document.hidden) this.pull(); }, 4000);
+    setInterval(() => { if (!document.hidden || isHost) this.pull(); }, 4000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.pull(); });
   },
 

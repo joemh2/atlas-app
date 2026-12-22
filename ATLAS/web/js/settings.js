@@ -103,6 +103,8 @@ export function openSettings(A, section) {
     </div>
     ${tog('clOn', 'Use Claude as the brain', !!api.info?.ai?.cloud?.on, '', 'data-cl')}
     ${tog('clSmart', 'Smarter answers: Sonnet for real questions (costs more)', !!api.info?.ai?.cloud?.smart, '', 'data-cl')}
+    ${api.info?.ai?.cloud?.spent ? `<p class="small muted">Claude has cost about $${api.info.ai.cloud.spent.month.toFixed(2)} this month ($${api.info.ai.cloud.spent.today.toFixed(2)} today). Not counted: PC control, and this phone answering on its own.</p>` : ''}
+    <label class="field"><span>Monthly limit in dollars (0 = none). Past it, the cheaper Haiku answers everything.</span><input id="clLimit" type="number" min="0" step="1" value="${esc(api.info?.ai?.cloud?.limit || 0)}"></label>
     <div class="row gap" style="margin:6px 0 10px"><button class="btn sm" id="clSave">Save and test</button><span class="small muted" id="clState"></span></div>` : ''}
     ${aiSection(ai)}
     ${isHost ? '' : soloBlock()}
@@ -206,7 +208,7 @@ export function openSettings(A, section) {
       $('#clState', body).textContent = cl.on ? `on · ${cl.model}${cl.error ? ' · ' + cl.error : ''}` : 'off · local model';
       const saveCl = async test => {
         const key = $('#clKey', body).value.trim();
-        const r = await api.post('/api/cloud', { key: key || undefined, on: $('[data-cl="clOn"]', body)?.checked, smart: $('[data-cl="clSmart"]', body)?.checked, model: $('#clModel', body).value, test }).catch(e => ({ error: e.message }));
+        const r = await api.post('/api/cloud', { key: key || undefined, on: $('[data-cl="clOn"]', body)?.checked, smart: $('[data-cl="clSmart"]', body)?.checked, model: $('#clModel', body).value, limit: $('#clLimit', body)?.value, test }).catch(e => ({ error: e.message }));
         $('#clKey', body).value = '';
         $('#clState', body).textContent = r.ok === false || r.error ? 'failed · ' + (r.error || '') : r.status?.on ? `on · ${r.status.model}${r.reply ? ' · test OK' : ''}` : 'off · local model';
         api.refreshInfo();
@@ -963,7 +965,7 @@ function soloBlock() {
 export function bindSolo(body) {
   const el = $('[data-solo="soloOn"]', body); if (!el) return;
   $('[data-solo="quickVoice"]', body)?.addEventListener('change', e => { store.setDev('quickVoice', e.target.checked); ui.toast(e.target.checked ? 'Quick voice on' : 'Studio voice on this phone'); });
-  $('[data-solo="callBackup"]', body)?.addEventListener('change', e => { store.setDev('callBackup', e.target.checked); A.syncNativeSchedule?.(); ui.toast(e.target.checked ? 'Booked calls also ring as alarms here' : 'No backup alarms'); });
+  $('[data-solo="callBackup"]', body)?.addEventListener('change', e => { store.setDev('callBackup', e.target.checked); window.atlas?.A.syncNativeSchedule?.(); ui.toast(e.target.checked ? 'Booked calls also ring as alarms here' : 'No backup alarms'); });
   $('#soloKey', body)?.addEventListener('change', e => {
     const ok = solo.setKey(e.target.value); e.target.value = '';
     ui.toast(ok ? 'Saved on this phone: it can answer with the PC off now' : "That doesn't look like a Claude key (it starts sk-ant-)", 4000);

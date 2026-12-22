@@ -247,7 +247,8 @@ export function buildSkills(A) {
   // a receipt into the money log (4.6)
   skill('scan-receipt', /^(?:scan|log|add|snap|read)(?: a| this| my| the)? receipt$/, () => A.vision('receipt'));
   // a hands-free voice call with ATLAS on this device (4.6)
-  skill('call-atlas', /^(?:let'?s talk|call mode|start a call|voice call|let'?s have a (?:chat|call)|stay on the line)$/, () => { setTimeout(() => A.startCall?.(), 50); return { text: '', silent: true, skip: true }; });
+  skill('call-atlas', /^(?:let'?s talk|call mode|start a call|voice call|let'?s have a (?:chat|call)|stay on the line)$/, () => { if (isHost && !matchMedia('(max-width: 1099px)').matches) return null;   // (on the PC: the AI's conversation mode)
+     setTimeout(() => A.startCall?.(), 50); return { text: '', silent: true, skip: true }; });
   // ATLAS phones you (sipcall.py): "call me", "call me in 10 minutes about the oven"
   skill('callme-phone', /^(?:call|ring|phone) me(?: back)?(?: (?:in|after) (\d+|a|an|one|two|three|five|ten|fifteen|twenty|thirty|forty five|sixty) (seconds?|secs?|minutes?|mins?|hours?|hrs?))?(?:,? (about|to say|and say|and tell me|to tell me|to remind me(?: to| about)?|re:?) (.+))?$/, async m => {
     const W = { a: 1, an: 1, one: 1, two: 2, three: 3, five: 5, ten: 10, fifteen: 15, twenty: 20, thirty: 30, 'forty five': 45, sixty: 60 };
@@ -944,6 +945,11 @@ export function buildSkills(A) {
     A.lastEvent = null;
     return `Removed ${ev.title} from your calendar.`;
   });
+  // plain "undo that": the last thing changed, whatever it was (4.9); food only if food was what we just did
+  skill('undo-last', ctx => /^(?:please )?undo(?: that| it| the last (?:one|thing|change))?$/.test(ctx.l) && api.online && !/^(food|kcal|pending:food|water)/.test(ctx.last?.intent || ''), async () => {
+    const r = await A.runTool('undo', {}).catch(e => ({ error: e.message }));
+    return r?.error || H(`Undone{hon}: ${r.changed_back.join(' and ')} ${r.changed_back.length > 1 ? 'are' : 'is'} back how ${r.changed_back.length > 1 ? 'they were' : 'it was'}.`);
+  });
   skill('food-undo', /\b(remove|delete|undo|scratch|take off|cancel) (that|the last (one|food|item|entry|thing)|my last (food|entry|item)|the last thing i (ate|had|logged))\b|^undo( that)?$|^remove (.+) from (my )?(food|calorie) (log|diary)$/, (m, ctx) => {
     const day = dayKey(); const items = store.foodToday(day);
     if (!items.length) return ctx.last?.intent === 'water' ? A.undoWater() : 'There is nothing to remove today.';
@@ -1084,7 +1090,7 @@ export function buildSkills(A) {
     return r.all_good ? H(`Good service on every line, and Southeastern is ${String(r.southeastern || 'running').toLowerCase()}{hon}.`)
       : `Problems on ${r.problems.slice(0, 3).map(p => `the ${p.line} (${p.status.toLowerCase()})`).join(', ')}. Southeastern: ${String(r.southeastern || 'unknown').toLowerCase()}.`;
   });
-  skill('diagnostic', /\b(run|do|start)( a| the)? (full |quick )?(self[- ]?)?diagnostics?\b|^(self[- ]?)?diagnostics?$|\bsystems? check\b|\bcheck (your ?self|yourself|everything)\b|\bare you (ok|okay|working properly)\b/, () => A.diagnostics(true));
+  skill('diagnostic', /\b(run|do|start)( a| the)? (full |quick )?(self[- ]?)?diagnostics?\b|^(self[- ]?)?diagnostics?$|\bsystems? check\b|\bwhat(?:'s| is)(?: not|n't)? (?:working|broken)$|\bcheck (your ?self|yourself|everything)\b|\bare you (ok|okay|working properly)\b/, () => A.diagnostics(true));
   skill('pc-status', /\b(system|computer|pc|laptop|cpu|processor|memory|ram|disk|storage) (status|usage|report|load|stats|space|health)\b|how('?s| is) (my|the) (computer|pc|laptop|system)( doing)?\b|\bstatus report\b|how much (disk|storage) space/, async () => {
     const lines = [];
     const ai = api.info?.ai;

@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import UserNotifications
 #if canImport(AlarmKit) && !NO_ALARMKIT
+import ActivityKit
 import AlarmKit
 import AppIntents
 #endif
