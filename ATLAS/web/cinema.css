@@ -1,3 +1,6 @@
+/* 4.6: kept for the Classic look. Everything here sits in the "classic" cascade layer, so the new look (meridian.css,
+   unlayered) wins where it sets something; with Settings > Look > Classic it all applies as before. */
+@layer classic {
 /* ATLAS 4.0 "film" look: a cinematic heads-up display, ATLAS's own design. Scanlines and grain, chamfered panels
    numbered like readouts, subtitles instead of chat bubbles, a radar sweep behind the core, a live telemetry strip,
    and a ringed mic on the phone. Off: Settings > Look > Film-style display. */
@@ -134,8 +137,18 @@ html[data-look="film"][data-motion="reduced"] .panel::after, html[data-look="fil
 
 /* ---- phones: steadier and cleaner (4.1.4) */
 @media (max-width: 720px) {
-  #boot { background: #02080c !important; }
+  html:not([data-look=meridian]) #boot { background: #02080c !important; }
   *, *::before, *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-  html[data-look="film"] body::after { animation: none !important; opacity: .35; }
+  html[data-look="film"] body::after { display: none !important; }   /* a full-screen moving layer: too heavy for phones */
   html[data-look="film"] #coreWrap::before, html[data-look="film"] .panel::after { animation: none !important; }
+}
+
+/* ---- phones (4.4): the conversation gets the room, and nothing (not even a design made on the PC) can break that */
+@media (max-width: 720px) {
+  /* (written to outrank a design change made on the PC, like a giant clock, which also landed on the phone) */
+  html:not([data-look=meridian]) body #clock { font-size: 38px !important; }
+  html:not([data-look=meridian]) body #coreWrap { height: clamp(118px, 20dvh, 190px) !important; }
+  /* iPhones zoom the whole page into any box with text under 16px when you tap it, and the layout jumps */
+  html body input, html body textarea, html body select { font-size: 16px !important; }
+}
 }

@@ -1,6 +1,11 @@
 The ATLAS iPhone app
 ====================
 
+NEW IN APP 4.3: ATLAS talks with the iPhone's own best British voice when your PC is off.
+
+NEW IN APP 4.2: it works with your PC off (it opens its own copy of ATLAS and answers
+through Claude on the phone). Rebuild it the same way as below.
+
 NEW IN APP 4.1: a Home Screen and Lock Screen widget (what's next, the
 weather, whether your PC is on; tap it to talk). Update the app the same way as
 below (upload this folder again, there are new "Widget" and "Shared" folders),

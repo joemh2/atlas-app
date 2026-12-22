@@ -38,6 +38,7 @@ if (H) {
   document.documentElement.classList.add('native');
   native.call('hello', link(), 4000).then(v => {
     native.info = v;
+    window.__atlasLocalAI = !!(v && v.localAI);   // the iPhone's own AI (iOS 26), for solo.js
     // iPhone app 4+: it keeps its own copy of this page (so it opens with the PC off). Loaded from the PC, hand this
     // device's settings over to that copy first.
     if (v && v.local && location.protocol !== 'atlas:') {

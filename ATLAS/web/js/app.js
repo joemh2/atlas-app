@@ -1,5 +1,5 @@
 // ATLAS app: start-up, listening, timers, alarms, camera, weather and links to your computer.
-import { $, $$, uid, dayKey, fmtTime, fmtDateSpoken, fmtDur, fmtWhen, pick, sleep, cap, fmtNum, relDay, addDays, esc, startOfDay, distKm } from './util.js';
+import { $, $$, uid, dayKey, fmtTime, fmtDateSpoken, fmtDur, fmtWhen, pick, sleep, cap, fmtNum, relDay, addDays, esc, startOfDay, distKm, forMe } from './util.js';
 import { api, isHost } from './api.js';
 import { ambient } from './ambient.js';
 import { store } from './store.js';
@@ -13,10 +13,11 @@ import { openSettings, openConnect, openPair } from './settings.js';
 import { views } from './views.js';
 import { remote } from './remote.js';
 import { native } from './native.js';
-import { runBoot } from './boot.js';
+import { runBoot, bootPreview } from './boot.js';
 import { initPalette } from './palette.js';
 import { mods } from './mods.js';
 import { bg } from './bg.js';
+import { dots } from './dots.js';
 import { solo } from './solo.js';
 
 const A = {};
@@ -240,6 +241,12 @@ Object.assign(A, {
     if (w.units === 'us') say = say.replace(/ degrees/g, ' degrees Fahrenheit').replace(/Fahrenheit Fahrenheit/g, 'Fahrenheit');
     return { text: say, card: { type: 'weather', w, dayIndex: di } };
   },
+  // where this device is right now, precisely (for "remember where I parked"): { lat, lon, acc } or null
+  async gps() {
+    if (!navigator.geolocation) return null;
+    const pos = await new Promise(res => navigator.geolocation.getCurrentPosition(res, () => res(null), { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 })).catch(() => null);
+    return pos ? { lat: +pos.coords.latitude.toFixed(6), lon: +pos.coords.longitude.toFixed(6), acc: Math.round(pos.coords.accuracy || 0) } : null;
+  },
   async whereAmI() {
     const loc = await A.location();
     if (loc.place) return loc.place;
@@ -369,7 +376,7 @@ const drive = A.drive = {
         if (p && !p.error && this.dest && this.dest.name === destName) { Object.assign(this.dest, { lat: p.lat, lon: p.lon }); if (this.pos) this.dist = distKm(this.pos.lat, this.pos.lon, p.lat, p.lon); this.render(); }
       }).catch(() => { });
     }
-    if (voice.canListen && !store.dev.handsFree) setHandsFree(true);
+    if (voice.canListen && !store.dev.handsFree && !isHost) setHandsFree(true);
     requestWake();
     this.render();
     return { ok: true };
@@ -436,7 +443,7 @@ async function proactive(text, pending) {
 }
 
 const brain = createBrain(A);
-window.atlas = { brain, store, api, A, voice, ui };
+window.atlas = { brain, store, api, A, voice, ui, core };
 
 // ------------------------------------------------------------------ photos and vision
 async function startDeskCam() {
@@ -500,7 +507,7 @@ async function getPhoto(mode, { keepOpen = false } = {}) {
   }
   if (navigator.mediaDevices?.getUserMedia && window.isSecureContext) {
     return new Promise(resolve => {
-      ui.openSheet(mode === 'food' ? 'Show me your food' : mode === 'cook' ? 'Show me your fridge or cupboard' : 'Show me', `
+      ui.openSheet(mode === 'food' ? 'Show me your food' : mode === 'cook' ? 'Show me your fridge or cupboard' : mode === 'receipt' ? 'Show me the receipt' : 'Show me', `
         <div class="cam" style="aspect-ratio:3/4;max-height:60dvh;margin:0 auto 12px"><video id="sheetVideo" playsinline muted autoplay style="transform:none"></video><div id="countdown" class="cam-idle" style="font-size:64px;color:var(--acc)"></div></div>
         <div class="row gap center"><button class="btn primary big" id="snap">Take photo</button><button class="btn" id="flip">Flip</button><button class="btn" id="fromLib">Choose photo</button></div>
         <p class="hint" style="text-align:center;margin-top:10px">Hold it steady in the frame. I'll take the photo in 3 seconds.</p>`, async body => {
@@ -536,13 +543,23 @@ async function analysePhoto(img, mode, question) {
     look: `Answer the person's question about this photo in one or two short spoken sentences. If they are holding something, say what it is. Question: "${question || 'What is this?'}"`,
     read: `Read the text in this photo. If it is long, summarise it in two sentences. Question: "${question || 'What does it say?'}"`,
     screen: `This is a screenshot of the person's computer screen. ${question ? `Answer their question: "${question}".` : 'Describe what is on it'} in two short spoken sentences.`,
+    receipt: 'This is a photo of a receipt. Reply only with JSON: {"is_receipt": true, "shop": "Tesco", "total": 12.40, "category": "groceries"} with category one of groceries, eating out, transport, shopping, bills, fun, other. If it is not a receipt, {"is_receipt": false}.',
   };
   const m = ui.addAi('', { typing: true, card: { type: 'image', src: img.url } });
   try {
     const raw = !api.online && solo.ready()   // PC off: the phone asks Claude itself
       ? await solo.see(img.b64, prompts[mode] || prompts.look)
-      : await api.chat([{ role: 'user', content: prompts[mode] || prompts.look, images: [img.b64] }], { vision: true, json: mode === 'food' });
+      : await api.chat([{ role: 'user', content: prompts[mode] || prompts.look, images: [img.b64] }], { vision: true, json: mode === 'food' || mode === 'receipt' });
     m.done();
+    if (mode === 'receipt') {   // 4.6: a receipt goes straight into the money log
+      let j; try { j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); } catch { j = null; }
+      m.el.remove();
+      if (!j || !j.is_receipt || !(+j.total > 0)) return { text: "I couldn't read a total on that. Try again with the whole receipt in the photo, flat and in good light.", card: { type: 'image', src: img.url } };
+      const amount = Math.round(+j.total * 100) / 100;
+      const r = await A.runTool('money', { action: 'spend', amount, what: String(j.shop || 'a shop'), category: String(j.category || 'other') }).catch(e => ({ error: e.message }));
+      if (r?.error) return { text: `It says £${amount.toFixed(2)} at ${j.shop || 'the shop'}, but I couldn't log it: ${r.error}`, card: { type: 'image', src: img.url } };
+      return { text: `Logged £${amount.toFixed(2)} at ${j.shop || 'the shop'}${j.category ? ' (' + j.category + ')' : ''}${hon()}.`, card: { type: 'image', src: img.url }, chips: ['Undo that', 'How much have I spent this week?'] };
+    }
     if (mode === 'food') {
       let j; try { j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); } catch { j = null; }
       m.el.remove();
@@ -567,7 +584,7 @@ async function analysePhoto(img, mode, question) {
 // ------------------------------------------------------------------ talking
 function updateState() {
   let st = 'idle', label = 'Standing by';
-  if (!api.online && booted && !isHost) { st = 'offline'; label = 'Computer offline'; }
+  if (!api.online && booted && !isHost) { if (solo.ready()) label = 'Phone mode · PC off'; else { st = 'offline'; label = 'Computer offline'; } }
   if (ringing) { st = 'alert'; label = ringing.kind === 'alarm' ? 'Alarm' : 'Timer'; }
   else if (voice.listening && !sentryListening) { st = 'listening'; label = 'Listening'; }
   else if (earListenUntil > Date.now() && !thinking && !voice.speaking) { st = 'listening'; label = 'Listening'; }
@@ -615,8 +632,10 @@ async function converse(text, source) {
     await voice.waitIdle();
     await sleep(barged ? 0 : 120);
     const again = await listenOnce(barged ? 8000 : r.expectReply ? 7000 : 5000);
-    if (again && !/^(no|nope|nothing|that'?s (all|it)|thanks?( you)?|cheers|stop|cancel|never ?mind)\.?$/i.test(again)) return converse(again, 'voice');
-    if (again) ui.addMe(again);
+    const dismiss = again && /^(no|nope|nothing|that'?s (all|it)|thanks?( you)?|cheers|stop|cancel|never ?mind)\.?$/i.test(again);
+    // without the name, only a question or a request goes on (unless ATLAS asked something): not "haha" or the TV
+    if (again && !dismiss && (r.expectReply || barged || forMe(again))) return converse(again, 'voice');
+    if (again && dismiss) ui.addMe(again);
   }
   return r;
 }
@@ -665,9 +684,11 @@ async function talk() {
 }
 
 function setHandsFree(on) {
-  if (isHost && earInfo()?.available) {
+  if (isHost) {   // the PC listens with its own ear, never the browser's speech recognition
+    if (store.dev.handsFree) { store.setDev('handsFree', false); sentryOn = false; if (sentryListening) voice.cancelListen(); }
     $('#handsBtn').setAttribute('aria-pressed', String(on));
-    api.post('/api/ear', { on }).then(st => { if (api.info) api.info.ear = st; updateState(); }).catch(() => { });
+    api.post('/api/ear', { on }).then(st => { if (api.info) api.info.ear = st; updateState(); })
+      .catch(() => ui.toast('Listening on the PC is still starting. Try again in a moment.', 3500));
     return true;
   }
   if (on && !voice.canListen) return false;
@@ -683,7 +704,7 @@ async function sentry() {
   sentryOn = true;
   let errors = 0;
   updateState();
-  while (store.dev.handsFree && booted) {
+  while (store.dev.handsFree && booted && !isHost) {
     if (busy || voice.speaking || thinking || ringing || !$('#sheet').hidden || document.hidden) { await sleep(400); continue; }
     sentryListening = true;
     let heard = '';
@@ -833,7 +854,7 @@ async function earLevels() {
 async function requestWake() {
   try { if (!wakeLock && 'wakeLock' in navigator && !document.hidden) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch { }
 }
-function releaseWake() { if (!timers.length && !store.dev.handsFree) { wakeLock?.release().catch(() => { }); wakeLock = null; } }
+function releaseWake() { if (!timers.length && !store.dev.handsFree && !store.dev.display) { wakeLock?.release().catch(() => { }); wakeLock = null; } }
 
 // ------------------------------------------------------------------ alarms, timers, reminders
 // the iPhone Home Screen widget: what's next, the weather, whether the PC is on (it shows what the app last told it)
@@ -857,6 +878,185 @@ function syncWidget() {
   native.post('widget', data);
 }
 
+A.syncNativeSchedule = () => { schedKey = ''; syncNativeSchedule(); };
+
+// each reminder or alarm is announced once on this device: a sync that briefly brings back the not-yet-done copy (or
+// another device that marked it done a moment later) used to make it go off two or three times
+const fired = (() => { try { return new Set(JSON.parse(localStorage.getItem('atlas.fired') || '[]')); } catch { return new Set(); } })();
+function firstTime(key) {
+  if (fired.has(key)) return false;
+  fired.add(key);
+  try { localStorage.setItem('atlas.fired', JSON.stringify([...fired].slice(-300))); } catch { }
+  return true;
+}
+
+// booked calls, kept on the phone so the alarms still go off with the PC off
+// ------------------------------------------------------------------ calls the iPhone rings by itself (4.6)
+// Booked on the PC ("call me at 7 with my briefing") or on the phone with the PC off ("call me in 20 minutes"):
+// the iPhone rings like a call at the time (iOS 26: a full-screen call alert), and when you answer ATLAS speaks.
+function localRings() { try { return (JSON.parse(localStorage.getItem('atlas.rings') || '[]') || []).filter(r => r.at > Date.now() - 3600e3); } catch { return []; } }
+function saveRings(list) { try { localStorage.setItem('atlas.rings', JSON.stringify(list.slice(-20))); } catch { } }
+function ringTimes(c) {
+  const day = 86400000, wk = c.repeat === 'weekdays', base = c.at * 1000;
+  const times = c.repeat === 'daily' || wk ? [0, 1, 2, 3, 4, 5, 6].map(d => base + d * day) : [base];
+  return times.filter(t => t > Date.now() && !(wk && [0, 6].includes(new Date(t).getDay())));
+}
+let ringKey = '', geoKey = '';
+function ringCalls() {
+  const items = [];
+  const title = c => c.briefing ? 'Wake-up call from ATLAS' : 'ATLAS is calling';
+  const body = c => c.message || (c.briefing ? 'Your briefing is ready. Answer to hear it.' : 'Answer to talk to ATLAS.');
+  const pc = store.dev.callBackup === false ? [] : bookedCalls();
+  for (const c of pc) for (const t of ringTimes(c)) items.push({ id: `${c.id}_${t}`, at: t, title: title(c), body: body(c) });
+  for (const r of localRings()) if (r.at > Date.now()) items.push({ id: r.id, at: r.at, title: title(r), body: body(r) });
+  items.sort((a, b) => a.at - b.at);
+  const key = JSON.stringify(items.slice(0, 12));
+  if (key === ringKey) return;
+  ringKey = key;
+  native.call('ring', { items: items.slice(0, 12) }, 8000).then(ok => {
+    // the PC leaves these to the phone, so you're not rung twice
+    if (ok && api.online && pc.length) api.post('/api/calls/ack', { rung: items.filter(i => i.id.includes('_')).map(i => ({ id: i.id.split('_')[0], at: Math.round(i.at / 1000) })) }).catch(() => { });
+  });
+}
+// "call me in 20 minutes about the oven" with the PC off: the phone books it itself
+A.ringMe = (delaySec, message, briefing = false) => {
+  if (!native.ok || !native.info?.ring) return false;
+  const at = Date.now() + Math.max(60, delaySec) * 1000;
+  saveRings([...localRings(), { id: 'p' + uid(), at, message: message || '', briefing }]);
+  syncNativeSchedule();
+  return at;
+};
+let answering = null;
+async function answerCall(id) {
+  const key = String(id || '').split('_')[0];
+  const c = bookedCalls().find(x => String(x.id) === key) || localRings().find(x => x.id === key) || {};
+  saveRings(localRings().filter(x => x.id !== key));
+  views.setView('home');
+  native.haptic('medium');
+  if (c.briefing) return converse('give me my briefing', 'voice');
+  const text = `${P().name ? 'Hello ' + P().name : 'Hello'}${hon()}, it's ${P().assistant || 'ATLAS'}. ${c.message || 'You asked me to call.'}`;
+  ui.addAi(text);
+  voice.speak(text);
+  await voice.waitIdle();
+  talk();
+}
+native.on('answer', d => {
+  answering = d?.id || 'call';
+  if (booted) { const a = answering; answering = null; answerCall(a); }
+  else boot();   // answered from the lock screen: start straight away
+});
+
+// ------------------------------------------------------------------ call ATLAS (4.6): a hands-free voice call
+// From the phone, anywhere it can reach your PC (or on its own when it can't): it listens, answers, listens again,
+// until you say bye or press End. Mute stops it listening.
+let calling = null;
+async function startCall() {
+  if (calling) return;
+  voice.unlock();
+  views.setView('home');
+  calling = { t0: Date.now(), muted: false };
+  document.body.classList.add('calling');
+  $('#callBar').hidden = false;
+  $('#callMute').setAttribute('aria-pressed', 'false');
+  native.haptic('medium');
+  const clock = () => { if (!calling) return; const s = Math.floor((Date.now() - calling.t0) / 1000); $('#callTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; setTimeout(clock, 1000); };
+  clock();
+  voice.speak(`${P().assistant || 'ATLAS'} here${hon()}.`);
+  await voice.waitIdle();
+  while (calling) {
+    if (calling.muted) { await sleep(300); continue; }
+    const t = (await listenOnce(20000).catch(() => '')) || '';
+    if (!calling) break;
+    if (!t.trim()) continue;
+    if (/^(ok(ay)?,? )?(bye|goodbye|bye bye|see you|end (the )?call|hang up|that'?s all( for now)?)\b/i.test(t.trim())) {
+      voice.speak(`Bye${hon()}.`); await voice.waitIdle(); endCall(); break;
+    }
+    try { await brain.handle(t, { source: 'voice' }); } catch { }
+    await voice.waitIdle();
+  }
+}
+function endCall() {
+  if (!calling) return;
+  calling = null;
+  document.body.classList.remove('calling');
+  $('#callBar').hidden = true;
+  voice.cancelListen?.(); voice.stop();
+  native.haptic('light');
+  updateState();
+}
+A.startCall = startCall;
+
+// ------------------------------------------------------------------ smart display (4.6): an old phone or tablet
+// Keeps the screen on, shows the clock, the sky and what's next, listens for "Atlas", dims at night and moves the
+// picture a few pixels now and then so nothing burns in. Settings > Look, or open ATLAS with ?display=1.
+let driftT = 0;   // (wakeLock: the screen lock above, shared with timers)
+async function holdScreen() {
+  try { if (document.body.classList.contains('display') && !document.hidden && 'wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch { }
+}
+function applyDisplay() {
+  const on = !!store.dev.display;
+  document.body.classList.toggle('display', on);
+  clearInterval(driftT);
+  if (!on) { try { wakeLock?.release(); } catch { } wakeLock = null; return; }
+  if (!isHost && !store.dev.handsFree) store.setDev('handsFree', true);
+  holdScreen();
+  const drift = () => {
+    const h = new Date().getHours();
+    document.body.classList.toggle('night', h >= 23 || h < 7);
+    document.body.style.setProperty('--drift-x', Math.round(Math.random() * 12 - 6) + 'px');
+    document.body.style.setProperty('--drift-y', Math.round(Math.random() * 12 - 6) + 'px');
+  };
+  drift(); driftT = setInterval(drift, 60000);
+}
+document.addEventListener('visibilitychange', holdScreen);
+if (new URLSearchParams(location.search).get('display') === '1' && !store.dev.display) store.setDev('display', true);
+A.applyDisplay = applyDisplay;
+
+// a goal for your team (matchday on the PC): the clock flashes
+function flashClock() { const el = $('#clockDots'); if (!el) return; el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 9000); }
+
+// ------------------------------------------------------------------ the iPhone app's own copy of this page (4.6)
+// It keeps a copy so it works with the PC off. When the PC has a newer ATLAS, the copy updates itself: the app
+// fetches the new page from the PC and reopens it (once per version; if that fails, it tries again next time).
+function pageUpdate(force = false) {
+  if (location.protocol !== 'atlas:' || !native.ok || !api.online) return false;
+  const mine = document.querySelector('meta[name=atlas-version]')?.content || '';
+  const pc = api.info?.version || '';
+  if (!force && (!pc || pc === mine || localStorage.getItem('atlas.updTried') === pc)) return false;
+  localStorage.setItem('atlas.updTried', pc);
+  const items = {};
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('atlas')) items[k] = localStorage.getItem(k); } } catch { }
+  ui.toast(`Updating ATLAS on this iPhone to ${pc || 'the latest'}. One moment…`, 6000);
+  native.call('handover', { items }, 90000);   // the app copies the new page from your PC, then opens it
+  return true;
+}
+A.pageUpdate = pageUpdate;
+
+// ------------------------------------------------------------------ guest mode (4.8; the server does the limiting)
+A.setGuest = on => { store.set('guestmode', { on: !!on, t: Date.now() }); applyGuest(); };
+let guestWas = null;
+function applyGuest() {
+  const on = !!store.d.guestmode?.on;
+  $('#guestBar').hidden = !on;
+  document.body.classList.toggle('guest', on && isHost);
+  if (guestWas !== on && isHost && (on || guestWas !== null)) {   // neither side sees or hears the other's conversation
+    brain.history.length = 0; brain.pending = null; brain.last = null; $('#log').innerHTML = '';
+    if (on) { views.setView('home'); ui.closeSheet(); }
+  }
+  guestWas = on;
+}
+
+function bookedCalls() { try { return JSON.parse(localStorage.getItem('atlas.calls') || '[]') || []; } catch { return []; } }
+async function refreshCalls() {
+  if (!native.ok || !api.online) return;
+  try {
+    const r = await api.get('/api/calls');
+    if (r && Array.isArray(r.calls)) { localStorage.setItem('atlas.calls', JSON.stringify(r.calls)); syncNativeSchedule(); }
+  } catch { }
+}
+setTimeout(refreshCalls, 8000);
+setInterval(refreshCalls, 10 * 60000);
+
 let schedKey = '';
 function syncNativeSchedule() {
   if (!native.ok) return;
@@ -866,6 +1066,24 @@ function syncNativeSchedule() {
   for (const a of store.d.alarms || []) if (a.on !== false && a.at > now) items.push({ id: 'a' + a.id, at: a.at, title: 'Alarm', body: a.label || fmtTime(new Date(a.at), P().clock24) });
   for (const e of store.d.events || []) { const at = e.start - (e.alert || 0) * 60000; if (!e.allDay && e.alert != null && at > now) items.push({ id: 'e' + e.id, at, title: e.title, body: e.alert ? `In ${e.alert} minutes` : 'Starting now' }); }
   for (const t of timers) if (t.end > now) items.push({ id: 't' + t.id, at: t.end, title: 'Timer done', body: t.label ? cap(t.label) + ' timer' : 'Your timer has finished' });
+  // calls ATLAS has booked ("wake me up with a call at 7"): an iPhone app that can ring by itself (4.6) rings them
+  // at the time, PC on or off, and tells the PC so it doesn't ring as well (ringCalls). An older app gets an alarm
+  // a minute and a half after the PC's call instead (if the call came through, just dismiss it).
+  if (native.info?.ring) ringCalls();
+  if (native.info?.geo) {   // 4.6: place reminders, rung by the iPhone as you arrive
+    const geo = (store.d.geo || []).filter(x => Date.now() - x.t < 14 * 86400e3).map(x => ({ id: x.id, place: x.place, text: x.text }));
+    const gk = JSON.stringify(geo);
+    if (gk !== geoKey) { geoKey = gk; native.call('geo', { items: geo }, 60000); }
+  }
+  else for (const c of store.dev.callBackup === false ? [] : bookedCalls()) {
+    const day = 86400000, wk = c.repeat === 'weekdays', times = c.repeat === 'daily' || wk ? [0, 1, 2, 3, 4, 5, 6].map(d => c.at * 1000 + d * day) : [c.at * 1000];
+    for (const t of times) {
+      const d = new Date(t).getDay();
+      if (wk && (d === 0 || d === 6)) continue;
+      if (t + 90000 > now) items.push({ id: `c${c.id}_${t}`, at: t + 90000, title: c.briefing ? 'Wake-up call from ATLAS' : 'Call from ATLAS',
+        body: (c.message || (c.briefing ? 'Time to get up.' : 'Your call from ATLAS.')) + ' (Your PC may be off, so here is your alarm.)' });
+    }
+  }
   items.sort((a, b) => a.at - b.at);
   const key = JSON.stringify(items.slice(0, 60));
   if (key === schedKey) return;
@@ -908,6 +1126,7 @@ function tick() {
   const now = new Date(), ms = +now;
   $('#clock').textContent = fmtTime(now, P().clock24).replace(/ (am|pm)$/, m => m.toUpperCase());
   $('#date').textContent = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  clockDots();
   if (!booted) return;
   // timers
   const due = timers.filter(t => t.end <= ms);
@@ -920,7 +1139,7 @@ function tick() {
   }
   // alarms
   const alarms = store.d.alarms;
-  const dueA = alarms.filter(a => a.on !== false && a.at <= ms);
+  const dueA = alarms.filter(a => a.on !== false && a.at <= ms && firstTime('a' + a.id + '@' + a.at));
   if (dueA.length) {
     const a = dueA[0];
     const missed = ms - a.at > 10 * 60e3;
@@ -929,7 +1148,7 @@ function tick() {
     else if (missed) ui.addAi(`You missed an alarm at ${fmtTime(new Date(a.at), P().clock24)}${a.label ? ' (' + a.label + ')' : ''}.`);
   }
   // reminders
-  const dueR = store.d.reminders.filter(r => !r.done && r.at && r.at <= ms);
+  const dueR = store.d.reminders.filter(r => !r.done && r.at && r.at <= ms && firstTime('r' + r.id + '@' + r.at));
   if (dueR.length) {
     store.update('reminders', arr => arr.map(r => (dueR.some(d => d.id === r.id) ? { ...r, done: true } : r)).filter(r => !r.done || ms - r.at < 86400e3));
     for (const r of dueR) {
@@ -1044,15 +1263,29 @@ async function breathe() {
   if (!el.hidden) { el.hidden = true; const msg = `Well done${hon()}. How do you feel?`; ui.addAi(msg); voice.speak(msg); }
 }
 
+const SMALL_DEVICE = matchMedia('(max-width: 720px)').matches || /iPhone|iPad|Android/.test(navigator.userAgent);
 function applyTheme() {
   if (!store.dev.hud3) { store.setDev('hud3', true); if (!store.dev.theme || store.dev.theme === 'ion') store.setDev('theme', 'signal'); }
   if (!store.dev.holo1) { store.setDev('holo1', true); if (!store.dev.theme || store.dev.theme === 'signal') store.setDev('theme', 'holo'); }
-  document.documentElement.dataset.theme = store.dev.theme || 'holo';
-  document.documentElement.dataset.motion = store.dev.motion || 'full';
-  document.documentElement.dataset.look = store.dev.look || 'film';
+  // 4.6: everyone moves to the new look once: Starlight on a computer, Red on a phone. Classic stays in Settings.
+  if (!store.dev.v46) { store.setDev('v46', true); store.setDev('look', 'meridian'); store.setDev('theme', SMALL_DEVICE ? 'red' : 'starlight'); }
+  const root = document.documentElement, look = store.dev.look || 'meridian', classic = look !== 'meridian';
+  root.dataset.theme = store.dev.theme || (SMALL_DEVICE ? 'red' : 'starlight');
+  root.dataset.motion = store.dev.motion || 'full';
+  root.dataset.look = look;
+  $$('link[data-classic]').forEach(l => { l.media = classic ? 'all' : 'not all'; });
+  $$('link[data-meridian]').forEach(l => { l.media = classic ? 'not all' : 'all'; });
   core.setTheme();
   bg.setTheme();
-  const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = store.dev.theme === 'holo' ? '#02070b' : '#08090b';
+  const meta = document.querySelector('meta[name=theme-color]');
+  if (meta) meta.content = classic ? (store.dev.theme === 'holo' ? '#02070b' : '#08090b') : root.dataset.theme === 'red' ? '#000000' : '#02050d';
+  clockDots(true);
+}
+function clockDots(force) {
+  const el = $('#clockDots');
+  if (!el || (document.documentElement.dataset.look || 'meridian') !== 'meridian') return;
+  const t = fmtTime(new Date(), P().clock24).replace(/ (am|pm)$/i, '');
+  if (force || el.dataset.t !== t) { el.dataset.t = t; dots(el, t); }
 }
 
 function renderWx() {
@@ -1074,7 +1307,7 @@ function offlineCheck() {
   if (isHost || !booted) return;
   const off = !api.online && api.paired !== false;
   offlineSince = off ? (offlineSince || Date.now()) : 0;
-  const show = off && Date.now() - offlineSince > 6000;
+  const show = off && Date.now() - offlineSince > 6000 && !solo.ready();   // the phone answers by itself: no "PC offline" wall
   $('#offline').hidden = !show;
   if (show) {
     const w = load('atlas.wol', null);
@@ -1141,8 +1374,13 @@ async function boot() {
   remote.init(A);
   initPalette(A);
   mods.init(A);
-  if (!matchMedia('(max-width: 720px)').matches) bg.init($('#holoBg'));
+  if (!matchMedia('(max-width: 720px)').matches || (document.documentElement.dataset.look || 'meridian') === 'meridian') bg.init($('#holoBg'));   // (the new look's sky is a still picture, fine on a phone)
   native.on('talk', () => { views.setView('home'); talk(); });
+  if (answering) { const a = answering; answering = null; setTimeout(() => answerCall(a), 600); }
+  setTimeout(() => pageUpdate(), 4000);   // a newer ATLAS on the PC: update this iPhone's copy
+  setInterval(() => pageUpdate(), 10 * 60e3);
+  applyDisplay();
+  applyGuest();
   setTimeout(syncNativeSchedule, 3000);
   ui.renderAll();
   views.renderAll();
@@ -1162,7 +1400,8 @@ async function boot() {
   const sys = res?.fails ? ` Online, with ${res.fails} fault${res.fails > 1 ? 's' : ''}.` : res?.warns ? ` Systems online. ${res.warns} item${res.warns > 1 ? 's need' : ' needs'} attention.` : ' All systems online.';
   const greet = (bday ? `Happy birthday${hon()}.` : `Good ${h < 5 ? 'evening' : h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}${p.name ? ', ' + p.name : hon()}.`) + sys + wx;
   if (!WOKEN) { ui.addAi(greet); voice.speak(greet); brain.remember(null, greet); }
-  if (store.dev.handsFree && !(isHost && earInfo()?.available)) setHandsFree(true);
+  if (isHost && store.dev.handsFree) store.setDev('handsFree', false);   // (older versions could leave the browser listening on the PC)
+  if (store.dev.handsFree && !isHost) setHandsFree(true);
   if (store.dev.camera && window.matchMedia('(min-width: 1100px)').matches) startDeskCam();
 }
 
@@ -1232,6 +1471,10 @@ function wire() {
     const act = el.dataset.act, id = el.dataset.id, kind = el.dataset.kind;
     if (act === 'sheet-close') { $('#sheet').dispatchEvent(new Event('close-sheet')); ui.closeSheet(); }
     else if (act === 'ring-stop') stopRing();
+    else if (act === 'guest-end') { A.setGuest(false); ui.toast('Guest mode is off'); }
+    else if (act === 'call-atlas') startCall();
+    else if (act === 'call-end') endCall();
+    else if (act === 'call-mute') { if (calling) { calling.muted = !calling.muted; el.setAttribute('aria-pressed', String(calling.muted)); if (calling.muted) voice.cancelListen?.(); } }
     else if (act === 'pilot-stop') api.post('/api/pilot', { action: 'stop' }).catch(() => ui.toast("Couldn't reach your PC"));
     else if (act === 'pilot-yes' || act === 'pilot-no') api.post('/api/pilot', { action: 'answer', text: act === 'pilot-yes' ? 'Yes, go ahead.' : 'No, don\'t.' }).catch(() => { });
     else if (act === 'ring-snooze') A.snooze(ringing?.kind === 'alarm' ? 540 : 60);
@@ -1385,12 +1628,16 @@ function wire() {
     if (keys.some(k => ['research', 'watch'].includes(k))) { if (views.current === 'research') views.renderResearch(); views.renderResearchMini(); views.renderToday(); }
     if (keys.some(k => ['memory', 'diary', 'routines', 'lessons', 'shortcuts', 'proposals', 'reroute', 'growth'].includes(k)) && views.current === 'brain') views.renderBrain();
     if (keys.some(k => ['reminders', 'events', 'alarms'].includes(k))) { views.renderAgenda(); views.renderToday(); syncNativeSchedule(); }
-    if (keys.includes('notice')) {
+    if (keys.includes('guestmode')) applyGuest();
+    if (keys.includes('deliveries')) views.renderDeliveries();
+    if (keys.includes('notice') && !(isHost && store.d.guestmode?.on && !['say', 'goal'].includes(store.d.notice?.kind))) {   // (guest mode: private notices go to the phone only)
       const n = store.d.notice;
       if (n && n.t > lastNotice && Date.now() - n.t < 10 * 60e3) {
         lastNotice = n.t; save('atlas.lastNotice', n.t);
         const here = n.host === undefined || n.host === isHost;   // ambient sound and reading out: on the device that asked
+        if (n.kind === 'goal') flashClock();
         if (n.kind === 'ambient') { if (here) ambient.set(n.sound, n.minutes); }
+        else if (n.kind === 'say') { if (isHost) { ui.addAi(n.text); if (!voice.speaking) voice.speak(n.text, { flush: false }); } }   // a short word on the PC only (no phone alert)
         else if (n.kind === 'read') {
           if (here && !n.text) voice.stop();
           else if (here) { ui.addAi('Reading: ' + (n.title || 'that') + '. Say “stop” to stop.'); voice.speak(n.text, { flush: true }); }
@@ -1445,6 +1692,8 @@ function showMode(m) {
   else if (m.kind === 'workout') { const ex = (m.plan || [])[m.ex || 0] || {}; text = `${m.title}: ${ex.exercise || ''} · set ${m.set || 1} of ${ex.sets || 1}${ex.reps ? ' × ' + ex.reps : ''} · say “done”`; btns = [['Skip', 'skip'], ['Done', 'done']]; }
   else if (m.kind === 'interpret') { text = `Interpreter · English ⇄ ${m.name || m.lang} · just talk · say “stop interpreting” to finish`; btns = [['Stop', 'stop interpreting']]; }
   else if (m.kind === 'chat') { text = 'Conversation mode · talk freely, no “Atlas” needed · say “that’s all” to finish'; btns = [['End', "that's all"]]; }
+  else if (m.kind === 'dictate') { text = 'Dictation · what you say is typed into the app in front · “comma”, “full stop”, “new line”, “scratch that”, “send it” · say “stop dictating” to finish'; btns = [['Stop', 'stop dictating']]; }
+  else if (m.kind === 'scribe') { text = 'Taking notes · everything said near the PC is written down · say “stop taking notes” to finish'; btns = [['Stop and save', 'stop taking notes']]; }
   else if (m.kind === 'quiz') { text = `Quiz${m.topic ? ': ' + m.topic : ''} · question ${(m.i || 0) + 1} of ${(m.questions || []).length} · score ${m.score || 0}`; btns = [['Stop quiz', 'stop the quiz']]; }
   $('#modeText').textContent = text;
   $('#modeBtns').innerHTML = btns.map(([l, say]) => `<button class="btn sm" data-say="${esc(say)}">${esc(l)}</button>`).join('');
@@ -1459,7 +1708,7 @@ ui.goHome = () => views.setView('home');
 wire();
 $('#brandName').textContent = P().assistant || 'ATLAS';
 desktopShell();
-if (matchMedia('(max-width: 1099px)').matches) $('#ask').placeholder = 'Command or question';
+$('#ask').placeholder = (document.documentElement.dataset.look || 'meridian') === 'meridian' ? `Ask ${P().assistant || 'ATLAS'}` : 'Command or question';
 setInterval(tick, 1000); tick();
 setInterval(() => { try { syncWidget(); } catch { } }, 60000);   // the PC going on or off, the weather, the next thing passing
 setInterval(() => api.refreshInfo(), 20000);
@@ -1468,7 +1717,7 @@ setInterval(refreshWx, 20 * 60e3);
 api.refreshInfo().then(() => { if (api.online && booted) refreshWx(); });
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => { });
 navigator.getBattery?.().then(b => { const upd = () => { battery = { level: Math.round(b.level * 100), charging: b.charging }; ui.renderSystem(); }; upd(); b.addEventListener('levelchange', upd); b.addEventListener('chargingchange', upd); }).catch(() => { });
-if (DESKTOP || new URLSearchParams(location.search).has('autostart')) boot();
+if (DESKTOP || new URLSearchParams(location.search).has('autostart')) boot(); else bootPreview();
 
 // ------------------------------------------------------------------ the telemetry strip (film look)
 (function telemetry() {

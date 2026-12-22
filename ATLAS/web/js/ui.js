@@ -1,5 +1,6 @@
 // Draws the conversation, panels, cards and dialogs.
 import { $, $$, esc, fmtTime, fmtClockLeft, dayKey, addDays, fmtNum, fmtDur, relDay, cap as capU } from './util.js';
+import { qrSvg } from './qr.js';
 import { I, wxIcon } from './icons.js';
 import { store } from './store.js';
 import { api, isHost } from './api.js';
@@ -102,7 +103,7 @@ export const ui = {
     const pct = v => v == null ? '' : `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(2)}%</span>`;
     if (t === 'transit') {
       const d = c.data || {};
-      return `<div class="card">${(d.arrivals || []).slice(0, 6).map(a => `<div class="bus"><span class="rt">${esc(a.line)}</span><span class="to">${esc(a.to)}<small>${esc(a.stop)}</small></span><span class="m">${a.mins ? a.mins + '<small>min</small>' : 'due'}</span></div>`).join('') || '<p class="empty">— no buses due —</p>'}</div>`;
+      return `<div class="card">${(d.arrivals || []).slice(0, 6).map(a => `<div class="bus"><span class="rt">${esc(a.line)}</span><span class="to">${esc(a.to)}<small>${esc(a.stop)}</small></span><span class="m">${a.mins ? a.mins + '<small>min</small>' : 'due'}</span></div>`).join('') || '<p class="empty">No buses due.</p>'}</div>`;
     }
     if (t === 'search') return `<div class="card"><h4>Web: ${esc(c.query)}</h4><ul class="list results">${c.items.slice(0, 5).map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a> <span class="src">${esc(host(x.url))}</span><p>${esc(x.snippet || '')}</p></li>`).join('')}</ul></div>`;
     if (t === 'files') return `<div class="card"><h4>${esc(c.title || 'Files')}</h4>${c.items.length ? `<ul class="list">${c.items.map(f => `<li><span class="grow">${esc(f.name)}<br><span class="meta">${esc(f.folder || '')}</span></span><button class="btn sm" data-act="pc-open-file" data-path="${esc(f.path)}">Open</button></li>`).join('')}</ul>` : '<p>No matches.</p>'}</div>`;
@@ -121,6 +122,13 @@ export const ui = {
     if (t === 'speed') return `<div class="card"><h4>Internet speed</h4><div class="speedo"><div><b>${esc(c.download_mbps)}</b><span>Down Mbps</span></div><div><b>${esc(c.upload_mbps)}</b><span>Up Mbps</span></div><div><b>${esc(c.ping_ms)}</b><span>Ping ms</span></div></div></div>`;
     if (t === 'network') return `<div class="card"><h4>${(c.devices || []).length} devices on your Wi-Fi</h4><ul class="list">${(c.devices || []).slice(0, 14).map(d => `<li><span class="grow">${esc(d.name || 'Unknown device')}${(c.new || []).includes(d.mac) ? ' <span class="tag-s auto">new</span>' : ''}</span><span class="meta">${esc(d.ip)}</span></li>`).join('')}</ul></div>`;
     if (t === 'photos') { const tk = api.token ? '&token=' + encodeURIComponent(api.token) : ''; return `<div class="card"><div class="photo-grid">${(c.items || []).map(x => `<figure><img loading="lazy" src="${esc(api.url(x.src) + tk)}" alt="${esc(x.what || 'Photo')}"><figcaption>${esc(x.date || '')}</figcaption></figure>`).join('')}</div></div>`; }
+    if (t === 'checks') return `<div class="card"><h4>${esc(c.title || 'Check')}</h4><ul class="checks">${(c.items || []).map(x => `<li class="${x.ok ? 'ok' : 'bad'}"><b>${x.ok ? '✓' : '✗'} ${esc(x.step)}</b>${x.detail ? ` <span class="muted">${esc(x.detail)}</span>` : ''}</li>`).join('')}</ul></div>`;
+    if (t === 'wifi') {   // a QR code guests scan to join (the password is never spoken)
+      const e = v => String(v || '').replace(/([\\;,:"])/g, '\\$1'), open = c.security === 'nopass';
+      const code = `WIFI:T:${open ? 'nopass' : (c.security || 'WPA')};S:${e(c.ssid)};${open ? '' : `P:${e(c.password)};`};`;
+      let qr = ''; try { qr = qrSvg(code); } catch { qr = '<p class="small">That name and password are too long for a QR code.</p>'; }
+      return `<div class="card wifi-card"><h4>Wi-Fi for guests</h4><div class="wifi-qr">${qr}</div><dl class="kv"><dt>Network</dt><dd>${esc(c.ssid)}</dd></dl>${open ? '' : `<details class="small"><summary>Show the password</summary><code class="wifi-pw">${esc(c.password)}</code></details>`}<p class="small muted">Point a phone's camera at the code to join.</p></div>`;
+    }
     if (t === 'beam') return `<div class="card"><h4>From your ${esc(c.from || 'PC')}</h4><p style="white-space:pre-wrap;color:var(--ink)">${esc(c.text.slice(0, 600))}</p><div class="row gap"><button class="btn sm primary" data-act="copy" data-text="${esc(c.text.slice(0, 20000))}">Copy</button>${/^https?:\/\//.test(c.text.trim()) ? `<a class="btn sm" href="${esc(c.text.trim())}" target="_blank" rel="noopener">Open link</a>` : ''}</div></div>`;
     return '';
   },
@@ -167,6 +175,10 @@ export const ui = {
       ['Phone', '"Call Mum", "text Dad I\'m on my way", "ring my phone", "directions to the station"'],
       ['Fun', '"Tell me a joke", "flip a coin", "roll a d20", "breathing exercise"'],
       ['Routines', '"I\'m home", "goodnight", "workout mode" (edit them in Settings)'],
+      ['Money', '"I spent £12 on lunch", "Tom owes me a tenner", "how much have I spent this week?", "set a budget of £50 a week for takeaways"'],
+      ['Parking', '"Remember where I parked", "I\'ve got 2 hours on the meter", "where did I park?"'],
+      ['Typing and notes', '"Dictate" (then just talk), "take notes of this meeting", "fix the spelling in what I copied", "copy the text on my screen"'],
+      ['New tricks', '"Change my wallpaper", "show the Wi-Fi for guests", "how much battery has my headset got?", "show me my memories"'],
       ['Anything else', 'Ask in your own words. The AI on your computer answers.'],
     ];
     return `<div class="card"><div class="help">${groups.map(([a, b]) => `<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('')}</div></div>`;
@@ -233,7 +245,7 @@ export const ui = {
       <div class="water">${drops}</div>
       <div class="sub">Today <button class="btn sm" data-act="cam-food">Scan food</button></div>
       ${items.length ? `<ul class="list">${[...items].reverse().map(x => `<li><span class="meta">${esc(fmtTime(new Date(x.t), store.d.profile.clock24))}</span><span class="grow">${esc(x.desc)}</span><span class="meta">${nf(x.kcal)}</span><button class="x" data-act="del-food" data-id="${esc(x.id)}" aria-label="Remove">${I.close}</button></li>`).join('')}</ul>`
-        : '<p class="empty">— nothing logged today —</p>'}
+        : '<p class="empty">Nothing logged today.</p>'}
       <div class="sub">Last 7 days</div>
       <div class="week">${week}<div class="goal" style="bottom:calc(${Math.round(g.kcal / max * 100)}% * (76 - 18) / 76 + 18px)"></div></div>
       ${lastW ? `<div class="sub">Weight <span class="num">${esc(kgFmt(lastW.kg))}${weekAgo ? ` · ${lastW.kg - weekAgo.kg <= 0 ? '' : '+'}${fmtNum(lastW.kg - weekAgo.kg, 1)} kg this week` : ''}</span></div>` : ''}
@@ -246,9 +258,9 @@ export const ui = {
     const tHtml = timers.length ? timers.map(t => {
       const left = (t.end - now) / 1000, p = Math.max(0, Math.min(1, 1 - left / t.dur));
       return `<div class="timer"><div class="row between"><span class="t">${fmtClockLeft(left)}</span><button class="x" data-act="del-timer" data-id="${esc(t.id)}" aria-label="Cancel timer">${I.close}</button></div><div class="lbl">${esc(t.label ? cap(t.label) : 'Timer')} · ${esc(fmtDur(t.dur, true))}</div><div class="bar"><i style="width:${(p * 100).toFixed(1)}%"></i></div></div>`;
-    }).join('') : '<p class="empty">— idle —</p>';
+    }).join('') : '<p class="empty">Idle</p>';
     const swHtml = sw ? `<div class="timer"><div class="row between"><span class="t">${fmtClockLeft(sw.elapsed / 1000)}</span><span class="row gap"><button class="btn sm" data-say="${sw.running ? 'stop the stopwatch' : 'resume the stopwatch'}">${sw.running ? 'Stop' : 'Resume'}</button><button class="btn sm" data-say="reset the stopwatch">Reset</button></span></div><div class="lbl">Stopwatch</div></div>` : '';
-    const aHtml = alarms.length ? `<ul class="list">${alarms.map(a => `<li><span class="grow"><b class="num" style="font-weight:500">${esc(fmtTime(new Date(a.at), store.d.profile.clock24))}</b> <span class="muted small">${esc(a.repeat ? (a.repeat === 'daily' ? 'every day' : 'weekdays') : relDay(new Date(a.at)))}${a.label ? ' · ' + esc(a.label) : ''}</span></span><button class="x" data-act="del-alarm" data-id="${esc(a.id)}" aria-label="Delete alarm">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">— no alarms —</p>';
+    const aHtml = alarms.length ? `<ul class="list">${alarms.map(a => `<li><span class="grow"><b class="num" style="font-weight:500">${esc(fmtTime(new Date(a.at), store.d.profile.clock24))}</b> <span class="muted small">${esc(a.repeat ? (a.repeat === 'daily' ? 'every day' : 'weekdays') : relDay(new Date(a.at)))}${a.label ? ' · ' + esc(a.label) : ''}</span></span><button class="x" data-act="del-alarm" data-id="${esc(a.id)}" aria-label="Delete alarm">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">No alarms.</p>';
     this.fill('timers', `${tHtml}${swHtml}
       <div class="row gap wrap" style="margin-top:10px">${[1, 5, 10, 25].map(m => `<button class="btn sm" data-say="set a ${m} minute timer">${m} min</button>`).join('')}</div>
       <div class="sub">Alarms</div>${aHtml}
@@ -264,14 +276,14 @@ export const ui = {
     const lists = Object.entries(store.d.lists || {});
     this.fill('tasks', `
       <div class="sub">Calendar</div>
-      ${evs.length ? `<ul class="list">${evs.map(e => `<li><span class="grow">${esc(e.title)}<br><span class="meta">${esc(cap(relDay(new Date(e.start)).replace(/^on /, '')) + (e.allDay ? ', all day' : ' at ' + fmtTime(new Date(e.start), store.d.profile.clock24)))}</span></span><button class="btn sm" data-act="ics" data-id="${esc(e.id)}" title="Add to your phone or computer's calendar app">${IOS ? 'Add to iPhone' : 'Add to calendar'}</button><button class="x" data-act="del" data-kind="events" data-id="${esc(e.id)}" aria-label="Delete event">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">— nothing scheduled —</p>'}
+      ${evs.length ? `<ul class="list">${evs.map(e => `<li><span class="grow">${esc(e.title)}<br><span class="meta">${esc(cap(relDay(new Date(e.start)).replace(/^on /, '')) + (e.allDay ? ', all day' : ' at ' + fmtTime(new Date(e.start), store.d.profile.clock24)))}</span></span><button class="btn sm" data-act="ics" data-id="${esc(e.id)}" title="Add to your phone or computer's calendar app">${IOS ? 'Add to iPhone' : 'Add to calendar'}</button><button class="x" data-act="del" data-kind="events" data-id="${esc(e.id)}" aria-label="Delete event">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">Nothing scheduled.</p>'}
       <div class="sub">Reminders</div>
-      ${rem.length ? `<ul class="list">${rem.map(r => `<li><span class="grow">${esc(r.text)}</span><span class="meta">${r.at ? esc((r.at < now ? 'due ' : '') + relDayShort(r.at) + ' ' + fmtTime(new Date(r.at), store.d.profile.clock24)) : ''}</span><button class="x" data-act="del" data-kind="reminders" data-id="${esc(r.id)}" aria-label="Delete">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">— no reminders —</p>'}
+      ${rem.length ? `<ul class="list">${rem.map(r => `<li><span class="grow">${esc(r.text)}</span><span class="meta">${r.at ? esc((r.at < now ? 'due ' : '') + relDayShort(r.at) + ' ' + fmtTime(new Date(r.at), store.d.profile.clock24)) : ''}</span><button class="x" data-act="del" data-kind="reminders" data-id="${esc(r.id)}" aria-label="Delete">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">No reminders.</p>'}
       <div class="sub">To do</div>
-      ${todos.length ? `<ul class="list">${todos.map(x => item('todos', x)).join('')}</ul>` : '<p class="empty">— empty —</p>'}
+      ${todos.length ? `<ul class="list">${todos.map(x => item('todos', x)).join('')}</ul>` : '<p class="empty">Empty.</p>'}
       <form data-form="todos" class="row gap" style="margin-top:6px"><input class="inp" placeholder="Add a task" aria-label="Add a task"><button class="icon-btn" aria-label="Add">${I.plus}</button></form>
       <div class="sub">Shopping</div>
-      ${shop.length ? `<ul class="list">${shop.map(x => item('shopping', x)).join('')}</ul>` : '<p class="empty">— empty —</p>'}
+      ${shop.length ? `<ul class="list">${shop.map(x => item('shopping', x)).join('')}</ul>` : '<p class="empty">Empty.</p>'}
       <form data-form="shopping" class="row gap" style="margin-top:6px"><input class="inp" placeholder="Add an item" aria-label="Add a shopping item"><button class="icon-btn" aria-label="Add">${I.plus}</button></form>
       ${lists.map(([name, items]) => `<div class="sub">${esc(cap(name))}<button class="x" data-act="del-list" data-name="${esc(name)}" aria-label="Delete list">${I.close}</button></div>
         ${items.length ? `<ul class="list">${items.map(x => `<li class="${x.done ? 'done' : ''}"><button class="check${x.done ? ' on' : ''}" data-act="tick-list" data-name="${esc(name)}" data-id="${esc(x.id)}" aria-label="Done">${x.done ? I.check : ''}</button><span class="grow">${esc(x.text)}</span><button class="x" data-act="del-list-item" data-name="${esc(name)}" data-id="${esc(x.id)}" aria-label="Delete">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">Empty.</p>'}`).join('')}
@@ -282,9 +294,9 @@ export const ui = {
     const notes = [...store.d.notes].reverse(), mem = [...store.d.memory].reverse();
     this.fill('notes', `
       <form data-form="notes" class="row gap"><input class="inp" placeholder="Write a note" aria-label="Write a note"><button class="icon-btn" aria-label="Save note">${I.plus}</button></form>
-      ${notes.length ? `<ul class="list" style="margin-top:6px">${notes.map(n => `<li><span class="grow">${esc(n.text)}<br><span class="meta">${esc(new Date(n.t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}</span></span><button class="x" data-act="del" data-kind="notes" data-id="${esc(n.id)}" aria-label="Delete note">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">— no notes —</p>'}
+      ${notes.length ? `<ul class="list" style="margin-top:6px">${notes.map(n => `<li><span class="grow">${esc(n.text)}<br><span class="meta">${esc(new Date(n.t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}</span></span><button class="x" data-act="del" data-kind="notes" data-id="${esc(n.id)}" aria-label="Delete note">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">No notes.</p>'}
       <div class="sub">Things I remember</div>
-      ${mem.length ? `<ul class="list">${mem.map(m => `<li><span class="grow">${esc(m.text)}</span><button class="x" data-act="del" data-kind="memory" data-id="${esc(m.id)}" aria-label="Forget">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">— no facts stored —</p>'}
+      ${mem.length ? `<ul class="list">${mem.map(m => `<li><span class="grow">${esc(m.text)}</span><button class="x" data-act="del" data-kind="memory" data-id="${esc(m.id)}" aria-label="Forget">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">No facts stored.</p>'}
     `);
   },
 

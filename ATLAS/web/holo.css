@@ -1,3 +1,6 @@
+/* 4.6: kept for the Classic look. Everything here sits in the "classic" cascade layer, so the new look (meridian.css,
+   unlayered) wins where it sets something; with Settings > Look > Classic it all applies as before. */
+@layer classic {
 /* ATLAS holo: projected-light HUD. Ice-blue light on near-black, glass panels held by corner brackets,
    chamfered controls, glowing readouts. Loaded after hud.css; the colour part only applies to the holo theme,
    the layout part (no shortcut chips, no hints, typing only when you type) applies to every theme. */
@@ -102,7 +105,7 @@
 :root[data-theme=holo] .winctl { border-left-color: rgba(63, 210, 255, .12); }
 
 /* ---- the core gets the room: no quick-action tiles, no shortcut chips, no hints */
-#tiles, #chips, .chips, #camBtn { display: none !important; }
+html:not([data-look=meridian]) :is(#tiles, #chips, .chips, #camBtn) { display: none !important; }
 #coreWrap { margin-top: 6px; }
 :root[data-theme=holo] #caption { color: var(--acc2); text-shadow: 0 0 10px rgba(63, 210, 255, .35); }
 
@@ -175,3 +178,4 @@
 @keyframes flick { 0%, 96%, 100% { opacity: 1; } 97% { opacity: .55; } 98% { opacity: 1; } 99% { opacity: .75; } }
 @media (prefers-reduced-motion: reduce) { .panel::after, .view.on .panel, #clock { animation: none !important; } }
 :root[data-motion=reduced] .panel::after, :root[data-motion=reduced] .view.on .panel, :root[data-motion=reduced] #clock { animation: none !important; }
+}

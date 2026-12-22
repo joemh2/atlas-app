@@ -1,5 +1,5 @@
 // Settings, phone connection and pairing screens.
-import { $, $$, esc, uid, dayKey, cap } from './util.js';
+import { $, $$, esc, uid, dayKey, cap, everyday } from './util.js';
 import { api, isHost } from './api.js';
 import { store, SHARED_DEFAULTS } from './store.js';
 import { voice, iOS } from './voice.js';
@@ -7,7 +7,7 @@ import { ui } from './ui.js';
 import { qrSvg } from './qr.js';
 import { solo } from './solo.js';
 
-const THEMES = [['holo', '#3fd2ff', 'Holo'], ['signal', '#ff8a1f', 'Signal'], ['ion', '#46e0ff', 'Ion'], ['mono', '#e8eaed', 'Mono'], ['solar', '#ffb547', 'Solar'], ['nebula', '#b48cff', 'Nebula'], ['verdant', '#4dffa6', 'Verdant'], ['crimson', '#ff5470', 'Crimson'], ['glacier', '#d6ecff', 'Glacier']];
+const THEMES = [['starlight', '#cfe0ff', 'Starlight'], ['red', '#ff3b30', 'Red'], ['solar', '#ffc56b', 'Solar'], ['nebula', '#b9a2ff', 'Nebula'], ['verdant', '#6fe3a8', 'Verdant'], ['holo', '#3fd2ff', 'Holo'], ['glacier', '#d6ecff', 'Glacier'], ['mono', '#e8eaed', 'Mono']];
 const opt = (v, label, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? ' selected' : ''}>${esc(label)}</option>`;
 // how long ATLAS waits after you stop talking (ear.py PAUSES); when you trail off mid-sentence it always waits longer
 const PAUSES = [[0.7, 'Quick'], [0.9, 'Normal'], [1.4, 'Patient'], [2.2, 'Very patient']];
@@ -28,6 +28,7 @@ export function openSettings(A, section) {
       <label class="field"><span>Call me</span><select data-p="hon">${[['sir', 'Sir'], ["ma'am", "Ma'am"], ['name', 'My name'], ['boss', 'Boss'], ['captain', 'Captain'], ['none', 'Nothing']].map(([v, l]) => opt(v, l, p.hon)).join('')}${!['sir', "ma'am", 'name', 'boss', 'captain', 'none'].includes(p.hon) ? opt(p.hon, p.hon, p.hon) : ''}</select></label>
       <label class="field"><span>Assistant name</span><input data-p="assistant" value="${esc(p.assistant)}" maxlength="20"></label>
       <label class="field"><span>Wake phrases (comma separated)</span><input data-p="wake" value="${esc((p.wake || []).join(', '))}"></label>
+      ${(() => { const n = String(p.assistant || 'atlas').toLowerCase(), off = (p.wake || []).filter(x => everyday(x) && !String(x).toLowerCase().split(/\s+/).includes(n)); return off.length && api.info?.ear?.strict !== false ? `<p class="note">Ignored while Strict wake word is on, because they're everyday words: ${esc(off.join(', '))}.</p>` : ''; })()}
       <label class="field"><span>Home city (for weather)</span><input data-p="city" value="${esc(p.city || '')}" placeholder="For example London"></label>
       <label class="field"><span>Units</span><select data-p="units">${opt('uk', 'UK (°C, mph, stone)', p.units)}${opt('metric', 'Metric (°C, km/h, kg)', p.units)}${opt('us', 'US (°F, mph, lb)', p.units)}</select></label>
       <label class="field"><span>Birthday</span><input type="date" data-p="birthday" value="${esc(p.birthday && !p.birthday.startsWith('0000') ? p.birthday : '')}"></label>
@@ -51,7 +52,10 @@ export function openSettings(A, section) {
     ${api.info?.ear ? pauseField(api.info.ear.pause) : ''}
     ${isHost && api.info?.ear?.available ? hearingBlock() : ''}
     ${isHost && api.info?.ear?.available ? tog('earTick', 'Sound when I hear my name', dev.earTick !== false) : ''}
+    ${tog('smartAll', 'Let the AI answer everything except instant commands (smarter, like in calls; a moment slower)', dev.smartAll !== false)}
+    ${isHost && api.info?.ear?.available ? tog('alarmListen', 'Alarm listener: if a smoke alarm (or any alarm) keeps beeping near the PC, tell me here, in my headset and on my phone', api.info.ear.alarm_listen !== false) : ''}
     ${isHost && api.info?.ear?.available ? tog('wakeStrict', 'Strict wake word: only “Atlas” itself wakes it, not sound-alikes like “at last”', api.info.ear.strict !== false) : ''}
+    ${isHost && api.info?.ear?.available ? tog('earClap', 'Double-clap to wake (keyboard and mouse clicks or game sounds can set it off)', api.info.ear.clap === true) : ''}
     ${tog('followUp', 'Follow-up window', dev.followUp !== false, 'Listens for ~7 s after each reply; no wake word needed.')}
     ${tog('bargeIn', 'Let me interrupt', dev.bargeIn !== false, 'Start talking while ATLAS is speaking and it stops to listen. Needs Whisper on your PC; works best with headphones.')}
     <label class="field"><span>Speech recognition</span><select data-d="stt">${opt('auto', 'Automatic (best available)', dev.stt || 'auto')}${opt('whisper', 'Whisper on my PC (most accurate, works offline)', dev.stt)}${opt('browser', "This device's speech recognition", dev.stt)}</select></label>
@@ -66,9 +70,12 @@ export function openSettings(A, section) {
     </div>
     ${tog('autoBrief', 'Brief me the first time I wake ATLAS each morning', p.autoBrief !== false, '', 'data-pb')}
 
+    ${location.protocol === 'atlas:' ? `<p class="small muted" style="margin:0 0 8px">This iPhone's copy of ATLAS: version ${esc(document.querySelector('meta[name=atlas-version]')?.content || '?')}${api.info?.version ? ` (your PC has ${esc(api.info.version)})` : ''}.</p><button class="btn sm" id="pageUpd">Update from my PC now</button>` : ''}
     <h3 id="s-look">Look</h3>
-    <div class="swatches">${THEMES.map(([id, c, l]) => `<button class="swatch" data-theme-pick="${id}" aria-pressed="${dev.theme === id}" title="${l}" style="background:radial-gradient(circle at 35% 30%,#fff,${c} 55%);color:${c}"></button>`).join('')}</div>
-    ${tog('look', 'Film-style display (scanlines, telemetry, subtitles)', (dev.look || 'film') === 'film')}
+    <label class="field"><span>Design</span><select id="lookSel">${opt('meridian', 'Night sky (new in 4.6)', dev.look || 'meridian')}${opt('film', 'Classic HUD', dev.look)}${opt('plain', 'Classic HUD without film effects', dev.look)}</select></label>
+    <p class="small muted" style="margin:10px 0 8px">Colours: <span id="themeName">${esc((THEMES.find(t => t[0] === dev.theme) || [, , 'Custom'])[2])}</span></p>
+    <div class="swatches">${THEMES.map(([id, c, l]) => `<button class="swatch" data-theme-pick="${id}" aria-pressed="${dev.theme === id}" title="${l}" aria-label="${l}" style="background:radial-gradient(circle at 35% 30%,#fff,${c} 55%);color:${c}"></button>`).join('')}</div>
+    ${tog('display', 'Smart display: keep this screen on with the clock and sky, listen for "Atlas", dim at night', !!dev.display)}
     ${tog('motion', 'Reduce motion', dev.motion === 'reduced')}
 
     ${isHost ? `<h3 id="s-calls">Phone calls</h3>
@@ -84,6 +91,9 @@ export function openSettings(A, section) {
     <h3 id="s-mods">Upgrades</h3>
     ${isHost ? `<div class="row between" style="margin-bottom:6px"><span>Claude Code <small class="muted" id="ccState">…</small></span>
       <span class="row gap"><button class="btn sm" id="ccInstall">Install Claude Code</button><button class="btn sm" id="ccSignin">Sign in</button></span></div>
+    <p class="small muted" id="ccLast"></p>
+    <div class="row gap" style="margin:0 0 6px"><button class="btn sm" id="ccTest">Test upgrades</button><button class="btn sm" id="ccClear" hidden>Clear the stuck upgrade</button></div>
+    <div id="ccTestOut"></div>
     <div id="verList"></div>` : ''}
     <div id="modList"><p class="empty">…</p></div>
     <h3 id="s-ai">AI brain</h3>
@@ -211,11 +221,21 @@ export function openSettings(A, section) {
         const st = await api.get('/api/upgrade').catch(() => null); if (!st || !$('#ccState', body)) return;
         $('#ccState', body).textContent = st.busy ? `· working: ${st.busy.step}` : st.installed ? '· installed' : '· not installed';
         $('#ccInstall', body).hidden = st.installed;
+        const L = st.last, R = st.retry, ago = t => new Date(t * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+        $('#ccLast', body).textContent = [L ? `Last upgrade (${ago(L.t)}): ${L.ok ? 'installed' : 'didn’t work'}${L.ok ? '' : ': ' + (L.say || '')}` : '',
+          R ? `Waiting to try again at ${new Date(R.at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: “${(R.request || '').slice(0, 80)}”.` : ''].filter(Boolean).join(' ');
+        $('#ccClear', body).hidden = !(st.busy && Date.now() / 1000 - st.busy.t > 900) && !R;
         $('#verList', body).innerHTML = (st.versions || []).slice().reverse().slice(0, 6).map(v => `<div class="row between mod-row"><span>${esc(v.note.replace(/^before: /, '') || 'earlier version')} <small class="muted">· ${new Date(v.t * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</small></span><button class="btn sm" data-ver="${esc(v.id)}">Go back to before this</button></div>`).join('');
       };
       cc();
       $('#ccInstall', body).addEventListener('click', async () => { await api.post('/api/upgrade', { action: 'install' }); ui.toast('Installer opened: sign in when it asks', 6000); });
       $('#ccSignin', body).addEventListener('click', () => api.post('/api/upgrade', { action: 'signin' }).then(r => r.error && ui.toast(r.error)));
+      $('#ccTest', body).addEventListener('click', async () => {
+        const out = $('#ccTestOut', body); out.innerHTML = '<p class="small muted">Testing: Claude Code, signing in (one tiny question) and a test start of ATLAS… (up to a few minutes)</p>';
+        const r = await api.post('/api/upgrade', { action: 'test' }, { timeout: 420000 }).catch(e => ({ error: e.message }));
+        out.innerHTML = r.error ? `<p class="small">${esc(r.error)}</p>` : checksHtml(r.steps) + `<p class="small">${r.ok ? 'Upgrades should work.' : 'The ✗ lines show what’s wrong.'}</p>`;
+      });
+      $('#ccClear', body).addEventListener('click', async () => { await api.post('/api/upgrade', { action: 'clear' }); ui.toast('Cleared'); cc(); });
       $('#verList', body).addEventListener('click', async e => {
         const id = e.target.dataset?.ver; if (!id) return;
         const r = await api.post('/api/upgrade', { action: 'undo', id }).catch(err => ({ error: err.message }));
@@ -230,7 +250,7 @@ export function openSettings(A, section) {
       box.innerHTML = ms.length ? ms.slice().reverse().map(m => `<div class="row between mod-row" data-id="${esc(m.id)}"><span>${esc(m.title)} <small class="muted">· ${m.kind === 'panel' ? 'panel' : 'style'}${m.error ? ' · error' : ''}</small></span>
         <span class="row gap"><input type="checkbox" class="switch" data-mod-on${m.on !== false ? ' checked' : ''}><button class="btn sm" data-mod-del>Delete</button></span></div>`).join('')
         + '<div class="row gap" style="margin-top:8px"><button class="btn sm" data-mod-undo>Undo last</button><button class="btn sm" data-mod-reset>All off</button></div>'
-        : '<p class="empty">— none —</p>';
+        : '<p class="empty">None.</p>';
     };
     modList();
     body.addEventListener('click', async e => {
@@ -250,15 +270,20 @@ export function openSettings(A, section) {
     $$('[data-d]', body).forEach(el => el.addEventListener(el.type === 'range' ? 'input' : 'change', () => {
       const k = el.dataset.d;
       if (k === 'handsFree') { if (!A.setHandsFree(el.checked)) el.checked = false; return; }
+      if (k === 'earClap') { api.post('/api/ear', { clap: el.checked }).then(() => ui.toast(el.checked ? 'Double-clap wakes ATLAS' : 'Double-clap off')).catch(() => { }); return; }
+      if (k === 'alarmListen') { api.post('/api/ear', { alarm_listen: el.checked }).then(() => ui.toast(el.checked ? 'Listening for alarms' : 'Alarm listener off')).catch(() => { }); return; }
       if (k === 'wakeStrict') { api.post('/api/ear', { strict: el.checked }).then(() => ui.toast(el.checked ? 'Strict: only “Atlas” wakes it' : 'Sound-alikes count too')).catch(() => { }); return; }
       if (k === 'motion') { store.setDev('motion', el.checked ? 'reduced' : 'full'); A.setTheme(store.dev.theme); return; }
+      if (k === 'display') { store.setDev('display', el.checked); A.applyDisplay?.(); return; }
       if (k === 'look') { store.setDev('look', el.checked ? 'film' : 'plain'); A.setTheme(store.dev.theme); return; }
       const v = el.type === 'checkbox' ? el.checked : el.type === 'range' ? Number(el.value) : el.value;
       store.setDev(k, v);
       if (k === 'rate') $('#rateV').textContent = v; if (k === 'pitch') $('#pitchV').textContent = v;
       if (k === 'speak' && !v) voice.stop();
     }));
-    $$('[data-theme-pick]', body).forEach(b => b.addEventListener('click', () => { A.setTheme(b.dataset.themePick); $$('[data-theme-pick]', body).forEach(x => x.setAttribute('aria-pressed', String(x === b))); }));
+    $$('[data-theme-pick]', body).forEach(b => b.addEventListener('click', () => { A.setTheme(b.dataset.themePick); $$('[data-theme-pick]', body).forEach(x => x.setAttribute('aria-pressed', String(x === b))); const n = $('#themeName', body); if (n) n.textContent = b.title; }));
+    $('#pageUpd', body)?.addEventListener('click', () => { if (!A.pageUpdate?.(true)) ui.toast("Your PC isn't reachable right now."); });
+    $('#lookSel', body)?.addEventListener('change', e => { store.setDev('look', e.target.value); A.setTheme(store.dev.theme); });
     $('#testVoice', body)?.addEventListener('click', () => { voice.unlock(); voice.speak(`Good ${new Date().getHours() < 12 ? 'morning' : 'evening'}${store.d.profile.hon === 'none' ? '' : ', ' + (store.d.profile.hon === 'name' ? store.d.profile.name : store.d.profile.hon)}. This is how I sound.`); });
     $('#tryVoice', body)?.addEventListener('click', () => {
       const p = store.d.profile, who = p.hon === 'none' ? '' : ', ' + (p.hon === 'name' ? p.name : p.hon);
@@ -438,7 +463,7 @@ function editRoutines(body) {
 }
 function editContacts(body) {
   const ed = editList(body, {
-    mount: '#contacts', key: 'contacts', empty: '— none —', fields: [['name', 'Name'], ['phone', 'Phone', 'tel'], ['email', 'Email', 'email']],
+    mount: '#contacts', key: 'contacts', empty: 'None.', fields: [['name', 'Name'], ['phone', 'Phone', 'tel'], ['email', 'Email', 'email']],
     make: () => store.update('contacts', c => { c.push({ id: uid(), name: 'New contact', phone: '', email: '' }); }),
     save: (id, f, v) => store.update('contacts', c => f === null ? c.filter(x => x.id !== id) : c.map(x => x.id !== id ? x : { ...x, [f]: v.trim() })),
   });
@@ -525,7 +550,7 @@ function hearingBlock() {
   </div>`;
 }
 
-const DID = { command: 'did it', wake: 'listening', stop: 'stopped talking', ignored: 'ignored', skipped: 'skipped', handled: 'did it' };
+const DID = { command: 'did it', wake: 'listening', stop: 'stopped talking', ignored: 'ignored', skipped: 'skipped', handled: 'did it', typed: 'typed it', noted: 'wrote it down', stopped: 'stopped', alarm: 'alarm heard', 'pressed Enter': 'pressed Enter' };
 function turnRow(t) {
   const ago = Math.max(0, Math.round(Date.now() / 1000 - t.t));
   const when = ago < 60 ? `${ago}s ago` : `${Math.round(ago / 60)} min ago`;
@@ -694,6 +719,16 @@ function extrasSection() {
     ${tog('free_games_heads', 'Tell me when new games go free on Epic', true, '', 'data-x')}
     ${tog('free_games_discord', 'Post the free games in my Discord server too', false, '', 'data-x')}
     ${tog('wrapped_sunday', 'My week, wrapped, on Sunday evenings', true, '', 'data-x')}
+    ${tog('low_battery_alerts', 'Tell me when my Bluetooth headphones, controller or mouse drop under 15%', true, '', 'data-x')}
+    ${tog('memories_morning', 'Photo memories: tell me in the morning if I took photos on this day in earlier years (needs photo search)', true, '', 'data-x')}
+    ${tog('clip_history', 'Remember the last 25 things I copy on the PC (in memory only; passwords are left out)', true, '', 'data-x')}
+    <label class="field"><span>Wallpaper of the day</span><select id="xWall">${opt('', 'Off (keep my own)', '')}${opt('photo', 'Bing’s photo of the day', '')}${opt('space', 'NASA’s space picture of the day', '')}</select></label>
+    <h3 id="s-guestwifi">Guest Wi-Fi</h3>
+    <p class="small muted" style="margin:0 0 6px">“Show the Wi-Fi for guests” puts a QR code on the screen that guests scan to join. ATLAS reads your Wi-Fi from Windows; if your PC is on a cable, type it here (kept only on this PC, never sent anywhere).</p>
+    <div class="grid2">
+      <label class="field"><span>Wi-Fi name</span><input id="xWifiName" spellcheck="false" autocomplete="off"></label>
+      <label class="field"><span>Wi-Fi password</span><input id="xWifiPass" type="password" spellcheck="false" autocomplete="new-password"></label>
+    </div>
     <label class="field"><span>My usual lines (one per line, e.g. southeastern, northern, district)</span><textarea id="xLines" rows="2" spellcheck="false"></textarea></label>
     <h3 id="s-docs">Your documents</h3>
     <p class="small muted" style="margin:0 0 6px">“Find the letter from the council” or “what does my tenancy say about notice?” ATLAS reads Word, PowerPoint, Excel, text and PDF files while the PC is idle. Empty = Documents, Desktop and Downloads.</p>
@@ -724,7 +759,10 @@ function bindExtras(body) {
     const st = r.settings || {};
     $('#xStyle', body).value = st.persona_style || 'balanced'; $('#xLen', body).value = st.persona_length || 'normal';
     $('#xClip', body).value = st.clip_with || 'auto';
-    for (const k of ['heads_mail', 'heads_downloads', 'heads_football', 'heads_driver', 'heads_rain', 'heads_trains', 'heads_leave', 'heads_birthdays', 'heads_welcome', 'ideas_on', 'ideas_auto', 'game_boost', 'discord_afk', 'habits_nudge', 'free_games_heads', 'free_games_discord', 'wrapped_sunday', 'photo_search', 'backup_on']) {
+    if (document.activeElement !== $('#xWall', body)) $('#xWall', body).value = st.wallpaper_daily || '';
+    if (document.activeElement !== $('#xWifiName', body)) $('#xWifiName', body).value = st.guest_wifi_name || '';
+    if (document.activeElement !== $('#xWifiPass', body)) $('#xWifiPass', body).value = st.guest_wifi_password || '';
+    for (const k of ['heads_mail', 'heads_downloads', 'heads_football', 'heads_driver', 'heads_rain', 'heads_trains', 'heads_leave', 'heads_birthdays', 'heads_welcome', 'ideas_on', 'ideas_auto', 'game_boost', 'discord_afk', 'habits_nudge', 'free_games_heads', 'free_games_discord', 'wrapped_sunday', 'photo_search', 'backup_on', 'low_battery_alerts', 'memories_morning', 'clip_history']) {
       const el = $(`[data-x="${k}"]`, body); if (el) el.checked = st[k] !== false && !(['photo_search', 'ideas_auto', 'free_games_discord'].includes(k) && st[k] !== true);
     }
     if (document.activeElement !== $('#xCals', body)) $('#xCals', body).value = (st.calendar_urls || []).join('\n');
@@ -748,6 +786,9 @@ function bindExtras(body) {
   $('#xStyle', body).addEventListener('change', e => post({ persona_style: e.target.value }, 'Saved'));
   $('#xLen', body).addEventListener('change', e => post({ persona_length: e.target.value }, 'Saved'));
   $('#xClip', body).addEventListener('change', e => post({ clip_with: e.target.value }, 'Saved'));
+  $('#xWall', body).addEventListener('change', e => post({ wallpaper_daily: e.target.value }, e.target.value ? 'A new wallpaper every morning' : 'Wallpaper of the day off'));
+  $('#xWifiName', body).addEventListener('change', e => post({ guest_wifi_name: e.target.value.trim() }, 'Saved'));
+  $('#xWifiPass', body).addEventListener('change', e => post({ guest_wifi_password: e.target.value }, 'Saved'));
   $$('[data-x]', body).forEach(el => el.addEventListener('change', () => post({ [el.dataset.x]: el.checked })));
   $('#xCalSave', body).addEventListener('click', () => { $('#xCalState', body).textContent = 'checking…'; post({ calendar_urls: $('#xCals', body).value }); });
   $('#xPhotoDirs', body).addEventListener('change', e => post({ photo_folders: e.target.value }, 'Saved'));
@@ -779,7 +820,16 @@ function discordSection() {
     ${tog('discord_read', 'Read text channels, for “catch me up on the server” (first switch on Message Content Intent: discord.com/developers > your app > Bot)', false, '', 'data-dc')}
     <p class="small muted" style="margin:0 0 6px">For game nights and posting, press “Add ATLAS to a server” again once and accept: it asks for the new permissions.</p>
     <p class="small" id="dcState">…</p>
-    <div class="row gap wrap"><a class="btn sm primary" id="dcInvite" href="#" target="_blank" rel="noopener" hidden>Add ATLAS to a server</a><button class="btn sm" id="dcJoin">Join my call</button><button class="btn sm" id="dcLeave">Leave the call</button></div></div>`;
+    <p class="small muted" id="dcHear"></p>
+    <label class="field" id="dcSpkBox" hidden><span>Speakers Discord plays the call on (ATLAS listens there for friends)</span><select id="dcSpk"></select></label>
+    <div class="row gap wrap"><a class="btn sm primary" id="dcInvite" href="#" target="_blank" rel="noopener" hidden>Add ATLAS to a server</a><button class="btn sm" id="dcJoin">Join my call</button><button class="btn sm" id="dcLeave">Leave the call</button><button class="btn sm" id="dcTest">Test the call</button><button class="btn sm" id="dcFix">Fix: rejoin</button></div>
+    <div id="dcTestOut"></div>
+    <details class="small" id="dcHeardBox"><summary>What ATLAS heard in the call</summary><div id="dcHeard" class="muted"></div></details></div>`;
+}
+
+// a list of checks: ✓ / ✗ and what was found (the Discord and upgrade tests)
+export function checksHtml(items) {
+  return `<ul class="checks">${(items || []).map(x => `<li class="${x.ok ? 'ok' : 'bad'}"><b>${x.ok ? '✓' : '✗'} ${esc(x.step)}</b>${x.detail ? ` <span class="muted">${esc(x.detail)}</span>` : ''}</li>`).join('')}</ul>`;
 }
 
 function bindDiscord(body) {
@@ -796,9 +846,33 @@ function bindDiscord(body) {
       + (st.problem ? ' Last problem: ' + st.problem : '');
     $('#dcInvite', body).hidden = !st.invite; if (st.invite) $('#dcInvite', body).href = st.invite;
     $('#dcJoin', body).disabled = !['ready', 'in call'].includes(st.state); $('#dcLeave', body).disabled = st.state !== 'in call';
+    $('#dcFix', body).disabled = st.state !== 'in call'; $('#dcTest', body).disabled = !['ready', 'in call'].includes(st.state);
+    const sp = st.speakers || {}, n = st.stats || {};
+    $('#dcHear', body).textContent = st.state !== 'in call' ? '' : [
+      `Your requests: ${st.owner_route || '…'}.`,
+      st.hear ? (sp.on ? `Friends: heard through ${sp.device || 'the PC speakers'}${sp.heard_s_ago != null ? ` (sound ${sp.heard_s_ago}s ago)` : ' (no sound yet)'}.` : sp.available ? 'Friends: not listening yet.' : 'Friends: heard through Discord itself.') : 'Friends: off (switch on above).',
+      `Heard ${n.turns || 0} things, ${n.named || 0} with “Atlas”, answered ${n.answered || 0}${n.gave_up ? `, gave up on ${n.gave_up}` : ''}${n.no_whisper ? `, ${n.no_whisper} before speech recognition was ready` : ''}.`,
+      st.asking ? `Working on “${st.asking.text}” for ${st.asking.for_s}s.` : '',
+      (st.own_voice || []).length ? `Its voice reaching the call: ${(st.own_voice || []).map(o => o.heard ? 'yes' : 'no').join(', ')}.` : '',
+      st.healed ? `Rejoined ${st.healed} time(s) this hour to fix the call.` : ''].filter(Boolean).join(' ');
+    $('#dcHeard', body).innerHTML = (st.turns || []).slice().reverse().map(t => `<div>${new Date(t.t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${esc(t.who)}: “${esc(t.heard || '…')}” → ${esc(t.did)}${t.why ? ' (' + esc(t.why) + ')' : ''}</div>`).join('') || 'Nothing yet.';
+    if (st.all_speakers && !$('#dcSpk', body).dataset.filled) {
+      $('#dcSpk', body).dataset.filled = '1';
+      $('#dcSpk', body).innerHTML = `<option value="">Find them by itself (or Windows’ default)</option>` + st.all_speakers.map(n2 => `<option value="${esc(n2)}">${esc(n2)}</option>`).join('');
+      $('#dcSpk', body).value = st.loopback || '';
+      $('#dcSpkBox', body).hidden = !st.all_speakers.length;
+    }
   };
-  const get = () => api.get('/api/discord').then(show).catch(() => { });
-  get();
+  const get = (extra = '') => api.get('/api/discord' + extra).then(show).catch(() => { });
+  get('?speakers=1');
+  $('#dcSpk', body).addEventListener('change', async e => { show(await api.post('/api/discord', { loopback: e.target.value }).catch(() => null)); ui.toast('Saved'); });
+  $('#dcTest', body).addEventListener('click', async () => {
+    const out = $('#dcTestOut', body); out.innerHTML = '<p class="small muted">Testing: ATLAS says “Atlas, what time is it?” to itself, answers it, and speaks in the call… (up to a minute)</p>';
+    const r = await api.post('/api/discord', { test: true }, { timeout: 120000 }).catch(e => ({ error: e.message }));
+    out.innerHTML = r.error ? `<p class="small">${esc(r.error)}</p>` : checksHtml(r.steps) + `<p class="small">${r.ok ? 'Everything works.' : 'The ✗ lines show what’s wrong.'}</p>`;
+    if (r.status) show(r.status);
+  });
+  $('#dcFix', body).addEventListener('click', async () => { ui.toast('Rejoining the call…', 4000); const r = await api.post('/api/discord', { fix: true }, { timeout: 100000 }).catch(e => ({ error: e.message })); if (r.error) ui.toast(r.error); if (r.status) show(r.status); });
   $('#dcSave', body).addEventListener('click', async () => {
     const t = $('#dcToken', body).value.trim(); if (!t) return ui.toast('Paste the bot token first');
     $('#dcState', body).textContent = 'Connecting to Discord…';
@@ -880,11 +954,21 @@ function soloBlock() {
     : st.key ? `Ready: with the PC off, this phone asks Claude itself (${st.n && st.day === new Date().toDateString() ? st.n + ' questions today' : 'nothing asked today'}).`
     : "Waiting for the Claude key: add it on your PC (Settings > AI brain), then open ATLAS here while the PC is on.";
   return `<div id="soloBox">${tog('soloOn', 'When the PC is off, answer from this phone (Claude)', solo.on(), '', 'data-solo')}
-    <p class="small muted" id="soloState">${esc(line)} The key is kept on this phone only and used only to talk to Claude.</p></div>`;
+    <p class="small muted" id="soloState">${esc(line)} The key is kept on this phone only and used only to talk to Claude.</p>
+    ${st.key ? '' : `<label class="field"><span>Or put your Claude key in here (from platform.claude.com, starts sk-ant-)</span><input id="soloKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…"></label>`}
+    ${tog('quickVoice', 'Quick voice on this phone (answers start sooner; the studio voice is slower)', store.dev.quickVoice !== false, '', 'data-solo')}
+    ${tog('callBackup', 'Alarm on this phone for calls ATLAS has booked (“wake me up at 7”), in case the PC is off', store.dev.callBackup !== false, '', 'data-solo')}</div>`;
 }
 
 export function bindSolo(body) {
   const el = $('[data-solo="soloOn"]', body); if (!el) return;
+  $('[data-solo="quickVoice"]', body)?.addEventListener('change', e => { store.setDev('quickVoice', e.target.checked); ui.toast(e.target.checked ? 'Quick voice on' : 'Studio voice on this phone'); });
+  $('[data-solo="callBackup"]', body)?.addEventListener('change', e => { store.setDev('callBackup', e.target.checked); A.syncNativeSchedule?.(); ui.toast(e.target.checked ? 'Booked calls also ring as alarms here' : 'No backup alarms'); });
+  $('#soloKey', body)?.addEventListener('change', e => {
+    const ok = solo.setKey(e.target.value); e.target.value = '';
+    ui.toast(ok ? 'Saved on this phone: it can answer with the PC off now' : "That doesn't look like a Claude key (it starts sk-ant-)", 4000);
+    if (ok) $('#soloState', body).textContent = 'Ready: with the PC off, this phone asks Claude itself.';
+  });
   el.addEventListener('change', async () => {
     solo.setOn(el.checked);
     if (el.checked) await solo.sync(api); else solo.forget();

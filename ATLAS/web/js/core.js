@@ -1,5 +1,7 @@
 
+import { Sky } from './sky.js';
 const PHONE = matchMedia('(max-width: 720px)').matches || /iPhone|iPad|Android/.test(navigator.userAgent);
+const LOOK = () => document.documentElement.dataset.look || 'meridian';
 // The centre instrument. Concentric rings that turn at their own speeds, live CPU / GPU / memory arcs,
 // a radial waveform that follows the voice, and a soft light behind it all. Drawn additively so it reads
 // as projected light rather than paint. Idle it drifts; listening, thinking and speaking each move differently.
@@ -28,8 +30,28 @@ export const core = {
     this.t0 = performance.now();
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize(); this.setTheme();
-    if (!this._vis) { this._vis = true; document.addEventListener('visibilitychange', () => (document.hidden ? this.stop() : this.start())); }
-    this.start();
+    if (!this._vis) { this._vis = true; document.addEventListener('visibilitychange', () => (document.hidden || this.sky ? this.stop() : this.start())); }
+    if (!this.sky) this.start();
+  },
+  // 4.6: the celestial sphere (sky.js) takes over the centre in the new look; the classic instrument stays for Classic
+  useSky(on) {
+    if (on && !this.sky && this.canvas) {
+      const wrap = this.canvas.parentElement;
+      let cv = wrap.querySelector('#sky');
+      if (!cv) { cv = document.createElement('canvas'); cv.id = 'sky'; cv.setAttribute('aria-hidden', 'true'); wrap.insertBefore(cv, this.canvas); }
+      this.stop();
+      this.sky = new Sky(cv, { levelFn: t => this.levelFn(t), state: this.state === 'boot' ? 'idle' : this.state });
+      let n = 0;
+      this.sky.onFrame = s => { if (++n % 2) return; wrap.style.setProperty('--core-glow', (0.55 + s.lvl * 0.45 * (s.p.speak + s.p.listen) + s.p.think * 0.15 - s.p.off * 0.35).toFixed(3)); };
+    } else if (!on && this.sky) {
+      this.sky.destroy(); this.sky.cv.remove(); this.sky = null;
+      this.start();
+    }
+    if (this.sky) {
+      const cs = getComputedStyle(document.documentElement);
+      this.sky.setColors({ col: cs.getPropertyValue('--acc'), white: cs.getPropertyValue('--star-hi') || '#f4f8ff', hot: cs.getPropertyValue('--acc2'), reduced: this.reduced });
+      this.sky.setState(this.state === 'boot' ? 'idle' : this.state);
+    }
   },
   resize() {
     const r = this.canvas.getBoundingClientRect();
@@ -46,10 +68,11 @@ export const core = {
     this.bad = rgb(cs.getPropertyValue('--bad'), '#ff5a6a');
     this.holo = (document.documentElement.dataset.theme || 'holo') === 'holo';
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduced';
+    if (this.canvas) this.useSky(LOOK() === 'meridian');
   },
-  setState(s) { if (s !== this.state) { this.state = s; this.stateT = performance.now(); } },
+  setState(s) { if (s !== this.state) { this.state = s; this.stateT = performance.now(); } this.sky?.setState(s === 'boot' ? 'idle' : s); },
   setData(d) { Object.assign(this.data, d || {}); },
-  start() { if (!this.raf && this.canvas) this.raf = requestAnimationFrame(t => this.frame(t)); },
+  start() { if (!this.raf && this.canvas && !this.sky) this.raf = requestAnimationFrame(t => this.frame(t)); },
   stop() { cancelAnimationFrame(this.raf); this.raf = 0; },
 
   arc(cx, cy, r, a0, a1, col, width, glow) {
@@ -61,7 +84,7 @@ export const core = {
 
   frame(t) {
     this.raf = requestAnimationFrame(tt => this.frame(tt));
-    if (PHONE && (document.hidden || t - (this.lastT || 0) < 32)) return;   // phones: 30 frames a second is plenty
+    if (PHONE && (document.hidden || t - (this.lastT || 0) < 48)) return;   // phones: 20 frames a second is plenty
     this.lastT = t;
     const { ctx, w, h, dpr } = this;
     if (!ctx) return;
@@ -121,7 +144,7 @@ export const core = {
     ctx.font = `${Math.max(10, Math.round(R * 0.055))}px "Bahnschrift", "Atlas Sans", sans-serif`;
     if ('fontStretch' in ctx) ctx.fontStretch = 'condensed';
     if ('letterSpacing' in ctx) ctx.letterSpacing = '1.5px';
-    for (const [k, start, label] of [['cpu', Math.PI * 7 / 6, 'CPU'], ['gpu', Math.PI * 11 / 6, 'GPU'], ['ram', Math.PI / 2, 'MEM']]) {
+    for (const [k, start, label] of PHONE ? [] : [['cpu', Math.PI * 7 / 6, 'CPU'], ['gpu', Math.PI * 11 / 6, 'GPU'], ['ram', Math.PI / 2, 'MEM']]) {   // (the PC's gauges: not on a phone)
       const v = d[k];
       sh[k] += ((v == null ? 0 : Math.max(0, Math.min(100, v)) / 100) - sh[k]) * 0.06;
       this.arc(cx, cy, rr, start, start + span * ease, rgba(this.ink, 0.08), 3);

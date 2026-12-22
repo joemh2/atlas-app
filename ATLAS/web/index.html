@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en-GB" data-theme="holo">
+<html lang="en-GB" data-theme="starlight" data-look="meridian">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#02070b">
+  <meta name="theme-color" content="#02050d">
   <meta name="color-scheme" content="dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -11,28 +11,44 @@
   <meta name="apple-mobile-web-app-title" content="ATLAS">
   <meta name="format-detection" content="telephone=no">
   <meta name="description" content="ATLAS personal assistant">
+  <meta name="atlas-version" content="4.8.0">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <title>ATLAS</title>
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="hud.css">
-  <link rel="stylesheet" href="holo.css">
-  <link rel="stylesheet" href="type.css">
-  <link rel="stylesheet" href="cinema.css">
+  <link rel="stylesheet" href="holo.css" data-classic media="not all">
+  <link rel="stylesheet" href="type.css" data-classic media="not all">
+  <link rel="stylesheet" href="cinema.css" data-classic media="not all">
+  <link rel="stylesheet" href="meridian.css" data-meridian>
+  <script>
+    // 4.6: pick the look and colours before anything is drawn (the new look unless Classic was chosen on this device)
+    (function () {
+      var d = {}; try { d = JSON.parse(localStorage.getItem('atlas.device.v1') || '{}') || {}; } catch (e) { }
+      var phone = matchMedia('(max-width: 720px)').matches || /iPhone|iPad|Android/.test(navigator.userAgent);
+      var look = d.v46 && d.look ? d.look : 'meridian', theme = d.v46 && d.theme ? d.theme : (phone ? 'red' : 'starlight');
+      var h = document.documentElement; h.setAttribute('data-look', look); h.setAttribute('data-theme', theme);
+      var classic = look !== 'meridian';
+      document.querySelectorAll('link[data-classic]').forEach(function (l) { l.media = classic ? 'all' : 'not all'; });
+      document.querySelectorAll('link[data-meridian]').forEach(function (l) { l.media = classic ? 'not all' : 'all'; });
+      var m = document.querySelector('meta[name=theme-color]'); if (m) m.content = classic ? '#02070b' : theme === 'red' ? '#000000' : '#02050d';
+    })();
+  </script>
 </head>
 <body data-view="home">
   <canvas id="holoBg" aria-hidden="true"></canvas>
   <section id="boot" aria-label="Starting ATLAS">
     <div class="b-top"><span class="b-id">ATLAS<i>//</i>CORE</span><span id="bootVer" class="b-dim"></span><span class="grow"></span><span id="bootClock" class="b-dim"></span></div>
     <div class="b-mid">
+      <canvas id="bootSky" aria-hidden="true"></canvas>
       <svg id="bootReticle" viewBox="-200 -200 400 400" aria-hidden="true"></svg>
       <div id="bootWord" class="b-word">ATLAS</div>
     </div>
     <ol id="bootLog" class="b-log" aria-live="polite"></ol>
     <div class="b-bot">
       <div class="b-bar"><i id="bootBar"></i></div>
-      <div class="row between"><span id="bootState" class="b-state">STANDBY</span><button id="bootBtn" class="btn primary">Engage</button></div>
+      <div class="row between"><span id="bootState" class="b-state">Standing by</span><button id="bootBtn" class="btn primary">Start</button></div>
     </div>
   </section>
 
@@ -45,6 +61,7 @@
         <span id="conn" class="pill" title="Connection to your computer">Connecting</span>
       </div>
       <div class="clockbox">
+        <span id="clockDots" class="dots" aria-hidden="true"></span>
         <time id="clock">--:--</time>
         <span id="date"></span>
         <div id="telemetry" aria-hidden="true"></div>
@@ -53,6 +70,7 @@
         <span id="viewTitle" class="view-title"></span>
         <button id="wxChip" class="chip wx" title="Weather" hidden><span id="wxIcon"></span><span id="wxTemp">--°</span></button>
         <button id="handsBtn" class="icon-btn" aria-pressed="false" title="Hands-free listening"></button>
+        <button id="callBtn" class="icon-btn" data-act="call-atlas" title="Call ATLAS" aria-label="Call ATLAS"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.6 3.5h2.6l1.4 4-2 1.6a12 12 0 0 0 6.3 6.3l1.6-2 4 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z"/></svg></button>
         <button id="setBtn" class="icon-btn" title="Settings"></button>
         <div id="winctl" class="winctl" hidden>
           <button data-win="min" title="Minimise"><svg viewBox="0 0 12 12"><path d="M2 6.5h8" /></svg></button>
@@ -70,11 +88,13 @@
           <div class="col col-l">
             <section class="panel" data-title="Today"><div data-panel="today"></div></section>
             <section class="panel" data-title="Coming up"><div data-panel="agenda"></div></section>
+            <section class="panel" data-title="Deliveries" id="dvPanel" hidden><div data-panel="deliveries"></div></section>
             <section class="panel" data-title="Transit"><div data-panel="transit"></div></section>
             <section class="panel" data-title="Research"><div data-panel="research-mini"></div></section>
           </div>
           <div class="col col-c">
             <div id="coreWrap">
+              <canvas id="sky" aria-hidden="true"></canvas>
               <canvas id="core" aria-hidden="true"></canvas>
               <button id="coreBtn" class="core-btn" aria-label="Talk to ATLAS"></button>
               <div id="driveBar" class="drive" hidden><span id="driveText">Drive mode</span><button class="btn sm" data-say="end drive mode">End</button></div>
@@ -132,9 +152,14 @@
       </section>
     </main>
 
+    <div id="callBar" class="call-bar" role="status" hidden><span class="call-dot" aria-hidden="true"></span><span class="call-who">On a call with ATLAS</span><time id="callTime">0:00</time>
+      <button class="icon-btn" id="callMute" data-act="call-mute" aria-pressed="false" aria-label="Mute"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <button class="btn danger" data-act="call-end">End</button></div>
     <div id="liveCap" class="live-cap" aria-live="polite" hidden></div>
     <div id="modeBar" class="pilot-bar mode-bar" role="status" hidden><span class="pb-dot" aria-hidden="true"></span><span id="modeText"></span>
       <span class="pb-btns" id="modeBtns"></span></div>
+    <div id="guestBar" class="pilot-bar" role="status" hidden><span class="pb-dot" aria-hidden="true"></span><span>Guest mode: your private things are off</span>
+      <span class="pb-btns"><button class="btn sm" data-act="guest-end">End</button></span></div>
     <div id="pilotBar" class="pilot-bar" role="status" hidden><span class="pb-dot" aria-hidden="true"></span><span id="pilotText"></span>
       <span class="pb-btns"><button class="btn sm" data-act="pilot-yes" hidden>Yes</button><button class="btn sm" data-act="pilot-no" hidden>No</button><button class="btn sm danger" data-act="pilot-stop">Stop</button></span></div>
 

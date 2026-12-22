@@ -32,8 +32,18 @@ export const solo = {
   settings() { return read(); },
   on() { return read().on !== false; },
   setOn(v) { write({ ...read(), on: !!v }); },
-  ready() { const s = read(); return s.on !== false && !!s.key; },
+  ready() { const s = read(); return s.on !== false && (!!s.key || this.local()); },
+  // 4.6: the iPhone's own AI (iOS 26) when there's no Claude key or no internet
+  local() { return !!(window.webkit?.messageHandlers?.atlas && window.__atlasLocalAI); },
+  async askLocal(text, history = []) {
+    const { native } = await import('./native.js');
+    const recent = history.slice(-6).filter(h => h && typeof h.content === 'string').map(h => `${h.role === 'user' ? 'They said' : 'You said'}: ${h.content.slice(0, 400)}`).join('\n');
+    const r = await native.call('localAI', { system: this.system() + '\nYou have no internet and no tools right now: answer from what you know, briefly, and say so if something needs the internet.', prompt: (recent ? recent + '\n\n' : '') + text }, 30000);
+    return r && r.ok && r.text ? r.text.trim() : "I can't think that one through without the internet or your PC. Try again when either is back.";
+  },
   forget() { write({ on: read().on }); },
+  /** Typed in on the phone (Settings), for when the PC can't hand its key over. */
+  setKey(k) { k = String(k || '').trim(); if (!/^sk-ant-[\w-]{20,}$/.test(k)) return false; write({ ...read(), key: k, own: true, t: Date.now() }); return true; },
 
   /** While connected to the PC: keep a copy of its Claude key (and which models) for when it's off. */
   async sync(api) {
@@ -53,6 +63,7 @@ export const solo = {
       `You are ${p.assistant || 'ATLAS'}, ${p.name || 'the user'}'s personal AI assistant. Personality: a composed, quick-witted British butler: warm, capable, with dry humour.`,
       `Right now you're running on their iPhone on its own, because their PC (where your full powers live: PC control, smart home, email, the local AI) is off or out of reach. You can still talk, search the web, check the weather, do sums, and handle notes, lists, reminders and timers. If they need the PC, offer to switch it on (wake_pc).`,
       'Your answers are usually spoken aloud: plain spoken English, no markdown, no lists unless asked. Usually one to three sentences; longer only when they ask for detail.',
+      "Never apologise or run yourself down. If an earlier reply was wrong (some come from quick built-in commands), just give the right answer now. Act on the most likely meaning of what they said; speech recognition mishears words.",
       `Now: ${now.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}. Home: ${p.city || 'unknown'}. Units: ${p.units === 'us' ? 'US' : 'UK (Celsius, miles)'}.`,
       mem ? 'What you know about them:\n' + mem : '',
       rem ? 'Upcoming reminders:\n' + rem : '',
@@ -97,10 +108,12 @@ export const solo = {
   /** Answer one request. history: [{role, content}] of plain text turns. */
   async ask(text, history = []) {
     if (!this.ready()) throw new Error('no key');
+    const s0 = read();
+    if (this.local() && (!s0.key || navigator.onLine === false)) return this.askLocal(text, history);
     if (this.count() > DAY_LIMIT) return "I've done a lot on my own today, so I'm pausing until your PC is back to keep the cost down.";
     const s = read();
     const hard = text.length > 160 || /\b(explain|plan|compare|why|write|draft|essay|analy[sz]e|step by step|think)\b/i.test(text);
-    const model = hard ? (s.big || 'claude-sonnet-5-5') : (s.fast || 'claude-haiku-5-5');
+    const model = hard ? (s.big || 'claude-sonnet-5-6') : (s.fast || 'claude-haiku-5-5');
     const msgs = history.slice(-10).filter(h => h && h.content && (h.role === 'user' || h.role === 'assistant'))
       .map(h => ({ role: h.role, content: String(h.content).slice(0, 4000) }));
     while (msgs.length && msgs[0].role !== 'user') msgs.shift();

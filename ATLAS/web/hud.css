@@ -1,3 +1,6 @@
+/* 4.6: kept for the Classic look. Everything here sits in the "classic" cascade layer, so the new look (meridian.css,
+   unlayered) wins where it sets something; with Settings > Look > Classic it all applies as before. */
+@layer classic {
 /* ATLAS 3 HUD: graphite, one signal colour, monospace instrument labels, hairlines, square corners. */
 
 :root {
@@ -290,4 +293,8 @@ body.arrive .col-l .panel:nth-child(4) { animation-delay: .24s; }
 }
 @media (prefers-reduced-motion: reduce) {
   #bootReticle .spin1, #bootReticle .spin2, body.arrive * { animation: none !important; }
+}
+
+/* 4.6: the new look's sky, start-up sky and dot clock are only for the new look */
+html:not([data-look=meridian]) :is(#sky, #bootSky, #clockDots, #callBtn) { display: none; }
 }

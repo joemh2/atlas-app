@@ -168,7 +168,7 @@ export const views = {
 
   // ------------------------------------------------ rendering
   render(name = this.current) {
-    if (name === 'home') { this.renderToday(); this.renderAgenda(); this.renderTransit(); this.renderResearchMini(); this.renderComputer(); this.renderMedia(); this.renderHomeMini(); this.renderTiles(); }
+    if (name === 'home') { this.renderToday(); this.renderAgenda(); this.renderDeliveries(); this.renderTransit(); this.renderResearchMini(); this.renderComputer(); this.renderMedia(); this.renderHomeMini(); this.renderTiles(); }
     else if (name === 'devices') this.renderDevices();
     else if (name === 'research') this.renderResearch();
     else if (name === 'brain') { this.renderBrain(); api.online && api.get('/api/growth', { timeout: 15000 }).then(r => { this.growth = r; if (this.current === 'brain') this.renderBrain(); }).catch(() => { }); }
@@ -202,14 +202,14 @@ export const views = {
       ...store.d.alarms.filter(a => a.on !== false && a.at > ms).map(a => ({ t: a.at, text: 'Alarm' + (a.label ? ': ' + a.label : ''), kind: 'alarm' })),
     ].sort((a, b) => a.t - b.t).slice(0, 6);
     ui.fill('agenda', items.length ? `<ul class="list agenda">${items.map(x => `<li><span class="when">${esc(when(x.t, x.allDay))}</span><span class="grow">${esc(x.text)}</span></li>`).join('')}</ul>`
-      : '<p class="empty">— nothing scheduled —</p>');
+      : '<p class="empty">Nothing coming up. Say "remind me…" to add something.</p>');
   },
 
   renderResearchMini() {
     const rs = sortJobs(store.d.research).slice(0, 3);
     ui.fill('research-mini', (rs.length ? rs.map(r => `<div class="rjob" style="padding:10px 12px;margin-bottom:8px"><div class="row between"><b style="font-weight:500;font-size:14px">${esc(cap(r.topic.replace(/^Latest news and developments: /, '')))}</b><span class="meta">${r.status === 'done' ? 'Ready' : r.status === 'failed' ? 'Failed' : (r.progress || 0) + '%'}</span></div>
       ${r.status === 'running' || r.status === 'queued' ? `<div class="bar"><i style="width:${r.progress || 2}%"></i></div><p class="small muted" style="margin:4px 0 0">${esc(r.stage || '')}</p>` : r.summary ? `<p class="small muted" style="margin:4px 0 0">${esc(r.summary.slice(0, 140))}${r.summary.length > 140 ? '…' : ''}</p>` : ''}</div>`).join('')
-      : '<p class="empty">— no reports —</p>') + '<button class="btn sm" data-goto="research" style="margin-top:4px">Open research</button>');
+      : '<p class="empty">No reports yet. Say "research…" and I\'ll write one.</p>') + '<button class="btn sm" data-goto="research" style="margin-top:4px">Open research</button>');
   },
 
   renderComputer() {
@@ -235,7 +235,7 @@ export const views = {
     if (!api.online) { ui.fill('media', '<p class="empty">PC offline.</p>'); return; }
     ui.fill('media', `
       ${np ? `<div class="np"><div class="art">${I.music}</div><div><div class="tt">${esc(np.title || 'Unknown')}</div><div class="ar">${esc([np.artist, np.app].filter(Boolean).join(' · '))}</div></div></div>`
-        : `<div class="np"><div class="art">${I.music}</div><div><div class="tt">Nothing playing</div><div class="ar">— idle —</div></div></div>`}
+        : `<div class="np"><div class="art">${I.music}</div><div><div class="tt">Nothing playing</div><div class="ar">Press play or ask for a song</div></div></div>`}
       <div class="transport">
         <button class="icon-btn" data-act="media" data-a="previous" aria-label="Previous">${I.prev}</button>
         <button class="icon-btn big" data-act="media" data-a="play_pause" aria-label="Play or pause">${np && np.playing ? I.pause : I.play}</button>
@@ -263,6 +263,7 @@ export const views = {
       `<button class="tile" data-act="media" data-a="play_pause">${I.music}${this.media?.playing?.playing ? 'Pause' : 'Play'}</button>`,
       devs.length ? `<button class="tile${lightsOn ? ' on' : ''}" data-act="dev-all" data-a="${lightsOn ? 'off' : 'on'}" data-kind="light">${I.bulb}Lights ${lightsOn ? 'off' : 'on'}</button>` : '',
       `<button class="tile" data-goto="remote">${I.mouse}Remote</button>`,
+      isHost && !matchMedia('(max-width: 1099px)').matches ? '' : `<button class="tile" data-act="call-atlas">${I.phone}Call ATLAS</button>`,
     ];
     ui.fill('tiles', tiles.join(''));
   },
@@ -330,7 +331,7 @@ export const views = {
         <select class="inp" id="rDepth" style="width:auto"><option value="quick">Quick</option><option value="standard" selected>Standard</option><option value="deep">Deep</option></select>
         <button class="btn primary">Start</button></form>
       <div class="sub" style="margin-top:18px">Topics I follow every day</div>
-      <div class="dchips">${watch.map(w => `<span class="dchip on">${esc(w.topic)}<button class="x" data-act="unwatch" data-id="${esc(w.id)}" aria-label="Stop following">${I.close}</button></span>`).join('') || '<span class="empty">— none followed —</span>'}</div>
+      <div class="dchips">${watch.map(w => `<span class="dchip on">${esc(w.topic)}<button class="x" data-act="unwatch" data-id="${esc(w.id)}" aria-label="Stop following">${I.close}</button></span>`).join('') || '<span class="empty">None followed.</span>'}</div>
       <form class="row gap" data-form-act="watch" style="margin-top:8px"><input class="inp" id="wTopic" placeholder="Follow a topic, e.g. Formula 1 or AI news" style="flex:1"><button class="btn">Follow</button></form>
       <div class="sub" style="margin-top:18px">Reports</div>
       ${rs.length ? rs.map(r => `<div class="rjob"><div class="row between gap"><h4>${esc(cap(r.topic.replace(/^Latest news and developments: /, '')))}</h4><button class="x" data-act="research-del" data-id="${esc(r.id)}" aria-label="Delete">${I.close}</button></div>
@@ -376,29 +377,29 @@ export const views = {
       <div class="cols2">
         <div class="stack">
           <section class="panel" data-title="Lessons I've learned">
-            ${lessons.length ? `<ul class="list">${lessons.map(l => `<li><span class="grow">${esc(l.text)}<small class="why">${esc(l.source === 'you' ? 'You taught me' : l.why || 'From my review')}</small></span><button class="x" data-act="growth-forget" data-kind="lesson" data-id="${esc(l.id)}" aria-label="Forget this lesson">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">— none learned —</p>'}
+            ${lessons.length ? `<ul class="list">${lessons.map(l => `<li><span class="grow">${esc(l.text)}<small class="why">${esc(l.source === 'you' ? 'You taught me' : l.why || 'From my review')}</small></span><button class="x" data-act="growth-forget" data-kind="lesson" data-id="${esc(l.id)}" aria-label="Forget this lesson">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">None learned.</p>'}
             <form class="row gap" data-form-act="lesson" style="margin-top:8px"><input class="inp" id="lessonIn" placeholder="add rule…"><button class="icon-btn" aria-label="Add">${I.plus}</button></form>
           </section>
           <section class="panel" data-title="Shortcuts">
-            ${shortcuts.length ? `<ul class="list">${shortcuts.map(x => `<li><span class="grow">"${esc(x.text)}"<small class="why">${x.uses ? `Used ${x.uses} time${x.uses === 1 ? '' : 's'} · ` : ''}${esc(x.calls.map(c => c.name.replace(/_/g, ' ')).join(', '))}</small></span><button class="x" data-act="growth-forget" data-kind="shortcut" data-id="${esc(x.id)}" aria-label="Forget this shortcut">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">— none learned —</p>'}
+            ${shortcuts.length ? `<ul class="list">${shortcuts.map(x => `<li><span class="grow">"${esc(x.text)}"<small class="why">${x.uses ? `Used ${x.uses} time${x.uses === 1 ? '' : 's'} · ` : ''}${esc(x.calls.map(c => c.name.replace(/_/g, ' ')).join(', '))}</small></span><button class="x" data-act="growth-forget" data-kind="shortcut" data-id="${esc(x.id)}" aria-label="Forget this shortcut">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">None learned.</p>'}
           </section>
           <section class="panel" data-title="About you">
-            ${mem.length ? `<ul class="list">${mem.map(m => `<li><span class="grow">${esc(m.text)}${m.source === 'auto' ? '<span class="tag-s auto">learned</span>' : ''}</span><button class="x" data-act="del" data-kind="memory" data-id="${esc(m.id)}" aria-label="Forget">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">— no facts stored —</p>'}
+            ${mem.length ? `<ul class="list">${mem.map(m => `<li><span class="grow">${esc(m.text)}${m.source === 'auto' ? '<span class="tag-s auto">learned</span>' : ''}</span><button class="x" data-act="del" data-kind="memory" data-id="${esc(m.id)}" aria-label="Forget">${I.close}</button></li>`).join('')}</ul>` : '<p class="empty">No facts stored.</p>'}
             <form class="row gap" data-form="memory" style="margin-top:8px"><input class="inp" placeholder="add fact…"><button class="icon-btn" aria-label="Add">${I.plus}</button></form>
           </section>
         </div>
         <div class="stack">
           <section class="panel" data-title="Recently learned">
-            ${tl.length ? `<ul class="tl">${tl.slice(0, 14).map(x => `<li>${I[TL_ICON[x.kind] || 'sparkle']}<div><p>${esc(x.text)}</p><time>${esc(ago(x.t))}</time></div></li>`).join('')}</ul>` : '<p class="empty">— nothing yet —</p>'}
+            ${tl.length ? `<ul class="tl">${tl.slice(0, 14).map(x => `<li>${I[TL_ICON[x.kind] || 'sparkle']}<div><p>${esc(x.text)}</p><time>${esc(ago(x.t))}</time></div></li>`).join('')}</ul>` : '<p class="empty">Nothing yet.</p>'}
             ${info.curious?.length ? `<p class="small muted" style="margin-top:10px">Looking into tonight: ${esc(info.curious.slice(-3).join(' · '))}</p>` : ''}
           </section>
           <section class="panel" data-title="Diary">
             ${diary.length ? diary.slice(0, 5).map(d => `<div class="diary"><div class="d">${esc(new Date(d.day + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))}</div><p>${esc(d.text)}</p>
-              ${d.followups?.length ? `<p class="small muted">To follow up: ${esc(d.followups.join(' · '))}</p>` : ''}</div>`).join('') : '<p class="empty">— written nightly —</p>'}
+              ${d.followups?.length ? `<p class="small muted">To follow up: ${esc(d.followups.join(' · '))}</p>` : ''}</div>`).join('') : '<p class="empty">Written nightly.</p>'}
           </section>
           <section class="panel" data-title="Routines">
             ${routines.map(r => `<div class="routine"><div class="row between"><b style="font-weight:500">${esc(cap(String(r.trigger || '').split(',')[0]))}</b><span class="row gap"><button class="btn sm" data-act="routine-run" data-id="${esc(r.id)}">Run</button><button class="x" data-act="del" data-kind="routines" data-id="${esc(r.id)}" aria-label="Delete">${I.close}</button></span></div>
-              <p class="small muted" style="margin:4px 0 0">${esc((r.steps || []).join(' → '))}</p></div>`).join('') || '<p class="empty">— no routines —</p>'}
+              <p class="small muted" style="margin:4px 0 0">${esc((r.steps || []).join(' → '))}</p></div>`).join('') || '<p class="empty">No routines.</p>'}
             
           </section>
           ${reroute.length ? `<section class="panel" data-title="Thinking harder about"><p class="small muted" style="margin:0 0 6px">Rerouted to the AI</p><ul class="list">${reroute.map(r => `<li><span class="grow">"${esc(r.text)}"</span><button class="x" data-act="growth-forget" data-kind="reroute" data-id="${esc(r.id)}" aria-label="Remove">${I.close}</button></li>`).join('')}</ul></section>` : ''}
@@ -406,14 +407,24 @@ export const views = {
       </div>`);
   },
 
+  // ---------------------------------------------------------------- parcels on their way (4.8, from your email)
+  renderDeliveries() {
+    const p = $('#dvPanel'); if (!p) return;
+    const today = dayKey();
+    const its = (store.d.deliveries?.items || []).filter(x => !x.eta || x.eta >= today).sort((a, b) => (a.eta || '9').localeCompare(b.eta || '9'));
+    p.hidden = !its.length;
+    const day = x => x.status === 'delivered' ? 'Delivered' : x.eta === today ? 'Today' : x.eta ? new Date(x.eta + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }) : cap(x.status || 'On its way');
+    ui.fill('deliveries', `<ul class="list agenda">${its.slice(0, 5).map(x => `<li><span class="when">${esc(day(x))}</span><span class="grow">${esc(x.what || x.from)}${x.window || (x.from && x.from !== x.what) ? `<br><span class="meta">${esc([x.from !== x.what ? x.from : '', x.window].filter(Boolean).join(', '))}</span>` : ''}</span></li>`).join('')}</ul>`);
+  },
+
   // ---------------------------------------------------------------- transit near home
   renderTransit() {
     const d = this.transit;
-    if (!d) return ui.fill('transit', '<p class="empty">— querying TfL —</p>');
-    if (d.error) return ui.fill('transit', '<p class="empty">— TfL unreachable —</p>');
+    if (!d) return ui.fill('transit', '<p class="empty">Checking buses near you…</p>');
+    if (d.error) return ui.fill('transit', '<p class="empty">Can\'t reach TfL right now.</p>');
     const arr = (d.arrivals || []).slice(0, 5), st = d.status || [];
     const bad = st.filter(x => !x.good), se = st.find(x => /southeastern/.test(x.id || ''));
-    ui.fill('transit', `${arr.length ? arr.map(a => `<div class="bus"><span class="rt">${esc(a.line)}</span><span class="to">${esc(a.to)}<small>${esc(a.stop)}${a.letter ? ' · ' + esc(a.letter) : ''}</small></span><span class="m">${a.mins ? a.mins + '<small>min</small>' : 'due'}</span></div>`).join('') : '<p class="empty">— no buses due —</p>'}
+    ui.fill('transit', `${arr.length ? arr.map(a => `<div class="bus"><span class="rt">${esc(a.line)}</span><span class="to">${esc(a.to)}<small>${esc(a.stop)}${a.letter ? ' · ' + esc(a.letter) : ''}</small></span><span class="m">${a.mins ? a.mins + '<small>min</small>' : 'due'}</span></div>`).join('') : '<p class="empty">No buses due.</p>'}
       <div class="lines">${se ? `<span class="${se.good ? 'ok' : 'bad'}">Southeastern ${esc(se.good ? 'good' : se.status.toLowerCase())}</span>` : ''}${bad.filter(x => x !== se).slice(0, 3).map(x => `<span class="bad" title="${esc(x.reason)}">${esc(x.name)} ${esc(x.status.toLowerCase())}</span>`).join('')}${st.length && !bad.length ? '<span class="ok">TfL good service</span>' : ''}</div>`);
   },
 
@@ -446,7 +457,7 @@ export const views = {
 
   renderTelemetry() {
     const d = this.tele;
-    if (!d) return ui.fill('telemetry', '<p class="empty">— sampling —</p>');
+    if (!d) return ui.fill('telemetry', '<p class="empty">Measuring…</p>');
     const S = d.samples || [], last = S.at(-1) || {}, st = d.static || {};
     const cells = [
       ['cpu', 'CPU', last.cpu, '%', 100, st.cpu || ''],
@@ -473,7 +484,7 @@ export const views = {
 
   renderProcs() {
     const ps = this.procs;
-    if (!ps) return ui.fill('procs', '<p class="empty">— scanning —</p>');
+    if (!ps) return ui.fill('procs', '<p class="empty">Scanning…</p>');
     const sort = this.procSort || 'cpu';
     const max = Math.max(1, ...ps.map(p => p.cpu));
     ui.fill('procs', `<table class="ptable"><thead><tr><th data-act="proc-sort" data-sort="name"${sort === 'name' ? ' aria-sort="ascending"' : ''}>Process</th><th class="r" data-act="proc-sort" data-sort="cpu"${sort === 'cpu' ? ' aria-sort="descending"' : ''}>CPU</th><th class="r" data-act="proc-sort" data-sort="mem"${sort === 'mem' ? ' aria-sort="descending"' : ''}>Mem</th><th></th></tr></thead><tbody>

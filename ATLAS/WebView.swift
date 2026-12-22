@@ -91,10 +91,27 @@ final class WebCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
     private var local = false          // showing the app's own copy of the page (atlas://app)
     private var loadedAt = Date()
     lazy var bridge = Bridge(coordinator: self)
+    private var answerObserver: NSObjectProtocol?
+    private var activeObserver: NSObjectProtocol?
 
     init(failed: Binding<Bool>) {
         self.failed = failed
         super.init()
+        activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self = self, self.local, LocalWeb.available else { return }
+                self.justActive = true
+                self.refreshCopy()   // a newer ATLAS on the PC: the app picks it up when you come back to it
+            }
+        }
+        answerObserver = NotificationCenter.default.addObserver(forName: .atlasAnswer, object: nil, queue: .main) { [weak self] note in
+            guard let id = note.object as? String else { return }
+            Task { @MainActor [weak self] in
+                guard let self = self else { return }
+                if self.bridge.ready { _ = Ringer.takeAnswer() }   // (not ready: the page asks for it when it says hello)
+                self.bridge.emit("answer", ["id": id])
+            }
+        }
     }
 
     /// The app's own copy when it has one (it works with the PC off); the first time, the page from the PC, which
@@ -122,16 +139,19 @@ final class WebCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
         web.load(URLRequest(url: url))
     }
 
-    /// Bring the copy up to date from the PC; if it changed just after opening, show the new one.
+    /// Bring the copy up to date from the PC; if it changed, show the new one (4.6: whenever it changes while you're
+    /// just opening the app, not only in the first 20 seconds).
     func refreshCopy() {
         let pc = host
         Task { @MainActor in
             let changed = await LocalWeb.sync(host: pc)
-            if changed && self.local && Date().timeIntervalSince(self.loadedAt) < 20 {
+            if changed && self.local && (Date().timeIntervalSince(self.loadedAt) < 120 || self.justActive) {
+                self.justActive = false
                 self.openLocal()
             }
         }
     }
+    var justActive = false
 
     /// The page from the PC has handed its settings over: switch to the app's own copy.
     func switchToLocal() {
@@ -150,7 +170,7 @@ final class WebCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
         local = false
         bridge.ready = false
         failed.wrappedValue = false
-        web.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 12))
+        web.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 6))
     }
 
     func run(_ script: String) {
@@ -184,11 +204,20 @@ final class WebCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
             open(secure: false)
             return
         }
+        if LocalWeb.available {
+            // the PC is off or away: the app's own copy works without it (it answers through Claude on the phone)
+            openLocal()
+            return
+        }
         failed.wrappedValue = true
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code == NSURLErrorCancelled { return }
+        if !local && LocalWeb.available {
+            openLocal()
+            return
+        }
         failed.wrappedValue = true
     }
 
@@ -264,10 +293,13 @@ final class Bridge {
             ready = true
             saveLink(data)
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-            reply(id, ["app": "ios", "version": version, "speech": true, "wake": true, "notify": true, "local": LocalWeb.available])
+            reply(id, ["app": "ios", "version": version, "speech": true, "wake": true, "notify": true, "local": LocalWeb.available, "ring": true, "localAI": LocalAI.available, "geo": true])
             if pendingTalk {
                 pendingTalk = false
                 emit("talk", [:])
+            }
+            if let call = Ringer.takeAnswer() {   // opened by answering ATLAS's call
+                emit("answer", ["id": call])
             }
         case "saveLink":
             saveLink(data)
@@ -279,6 +311,17 @@ final class Bridge {
             let style = data["style"] as? String ?? "light"
             let generator = UIImpactFeedbackGenerator(style: style == "heavy" ? .heavy : style == "medium" ? .medium : .light)
             generator.impactOccurred()
+        case "speak":
+            // ATLAS's voice when the PC is off: the iPhone's own best British voice
+            let text = data["text"] as? String ?? ""
+            let rate = (data["rate"] as? NSNumber)?.doubleValue ?? 1.0
+            NativeVoice.shared.speak(text, rate: rate) { [weak self] in
+                Task { @MainActor in
+                    self?.reply(id, ["done": true])
+                }
+            }
+        case "stopSpeaking":
+            NativeVoice.shared.stop()
         case "listen":
             startListening(id: id, data: data)
         case "finishListening":
@@ -291,6 +334,30 @@ final class Bridge {
             reply(id, ["ok": sent > 0, "sent": sent])
         case "notify":
             Notifier.shared.show(title: data["title"] as? String ?? "ATLAS", body: data["body"] as? String ?? "")
+        case "geo":
+            // reminders for a place (works with the app closed)
+            let items = data["items"] as? [[String: Any]] ?? []
+            Task { @MainActor [weak self] in
+                let placed = await Geo.shared.replace(items)
+                self?.reply(id, ["placed": placed])
+            }
+        case "setHome":
+            Task { @MainActor [weak self] in
+                let ok = await Geo.shared.setHome()
+                self?.reply(id, ["ok": ok])
+            }
+        case "localAI":
+            // the iPhone's own AI (iOS 26): answers with no PC and no internet
+            let system = data["system"] as? String ?? ""
+            let prompt = data["prompt"] as? String ?? ""
+            Task { @MainActor [weak self] in
+                let text = await LocalAI.respond(system: system, prompt: prompt)
+                self?.reply(id, ["text": text ?? "", "ok": text != nil])
+            }
+        case "ring":
+            // calls from ATLAS that this iPhone rings by itself (works with the PC off)
+            Ringer.replace(data["items"] as? [[String: Any]] ?? [])
+            reply(id, ["ok": true])
         case "schedule":
             Notifier.shared.replaceSchedule(data["items"] as? [[String: Any]] ?? [])
         case "widget":

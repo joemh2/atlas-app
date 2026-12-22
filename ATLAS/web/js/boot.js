@@ -1,7 +1,13 @@
 // The start-up sequence: a self-test that reads ATLAS's real status, with sound, then reveals the HUD.
 import { $, esc, sleep } from './util.js';
 import { api } from './api.js';
+import { solo } from './solo.js';
 import { store } from './store.js';
+import { Sky } from './sky.js';
+import { dots, canDot } from './dots.js';
+
+// 4.6 look: plain names for the start-up checks
+const NAMES = { BIOS: 'ATLAS', LINK: 'Your PC', CPU: 'Processor', GPU: 'Graphics', CORE: 'AI', VOICE: 'Voice', EARS: 'Hearing', WAKE: 'Wake word', HOME: 'Smart home', MEMORY: 'Memory', WX: 'Weather', DIAG: 'Health check' };
 
 let ac = null;
 function audio() {
@@ -42,6 +48,24 @@ function reticle(svg) {
     <path class="r" d="M-34 0H-12M12 0H34M0 -34V-12M0 12V34"/>`;
 }
 
+// 4.6 look: before start-up runs (a phone waits for a tap), show the name and let the sky gather
+let preSky = null;
+const skyColors = sky => {
+  const cs = getComputedStyle(document.documentElement);
+  sky.setColors({ col: cs.getPropertyValue('--acc'), white: cs.getPropertyValue('--star-hi'), hot: cs.getPropertyValue('--acc2'), reduced: document.documentElement.dataset.motion === 'reduced' || matchMedia('(prefers-reduced-motion: reduce)').matches });
+};
+function nameWord() {
+  const word = $('#bootWord'), name = String(store.d.profile?.assistant || 'ATLAS');
+  if (canDot(name) && name.length <= 10) { dots(word, name); word.classList.add('dots'); }
+  else word.textContent = name.toUpperCase();
+  word.classList.add('on');
+}
+export function bootPreview() {
+  if ((document.documentElement.dataset.look || 'meridian') !== 'meridian' || preSky) return;
+  nameWord();
+  try { preSky = new Sky($('#bootSky'), { state: 'idle', build: 0, levelFn: () => 0 }); skyColors(preSky); preSky.assemble(0); } catch (e) { console.warn('boot sky', e); }
+}
+
 const tag = { ok: '<span class="k ok">[ OK ]</span>', wn: '<span class="k wn">[WARN]</span>', er: '<span class="k er">[FAIL]</span>', na: '<span class="k">[ -- ]</span>', run: '<span class="k">[ .. ]</span>' };
 const within = (p, ms) => Promise.race([p.catch(() => null), sleep(ms).then(() => null)]);
 
@@ -54,31 +78,40 @@ export async function runBoot({ auto = false, weather, reveal, quick } = {}) {
   const onSkip = e => { if (!e || e.type !== 'keydown' || !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) skip = true; };
   setTimeout(() => { addEventListener('keydown', onSkip); el.addEventListener('pointerdown', onSkip); }, 400);
   const wait = ms => (skip ? Promise.resolve() : sleep(ms));
-  const clock = setInterval(() => { $('#bootClock').textContent = new Date().toISOString().replace('T', ' ').slice(0, 19) + 'Z'; }, 250);
-  $('#bootVer').textContent = 'v' + (api.info?.version || '3');
-  reticle($('#bootReticle'));
+  const M = (document.documentElement.dataset.look || 'meridian') === 'meridian';
+  const clock = setInterval(() => { $('#bootClock').textContent = M ? new Date().toLocaleTimeString('en-GB') : new Date().toISOString().replace('T', ' ').slice(0, 19) + 'Z'; }, 250);
+  $('#bootVer').textContent = (M ? 'Version ' : 'v') + (api.info?.version || '4');
+  let sky = null;
+  if (M) {
+    // the sky gathers itself while ATLAS checks its systems
+    try {
+      if (preSky) { sky = preSky; preSky = null; sky.setState('boot'); }
+      else { sky = new Sky($('#bootSky'), { state: 'boot', build: 0, levelFn: () => 0 }); skyColors(sky); sky.assemble(0); }
+    } catch (e) { console.warn('boot sky', e); }
+  } else reticle($('#bootReticle'));
   bootSfx.power();
   const total = 11;
   let done = 0, warns = 0, fails = 0;
   const progress = () => { bar.style.width = Math.round((++done / total) * 100) + '%'; };
   const line = (html) => { const li = document.createElement('li'); li.innerHTML = html; log.appendChild(li); while (log.children.length > 12) log.firstChild.remove(); bootSfx.key(); return li; };
+  const K = key => M ? esc(NAMES[key] || key) : key.padEnd(7, ' ').replace(/ /g, '&nbsp;');
   const check = async (key, promise, ms, fmt) => {
-    const li = line(`${tag.run} <b>${key.padEnd(7, ' ').replace(/ /g, '&nbsp;')}</b> …`);
+    const li = line(`${tag.run} <b>${K(key)}</b> …`);
     const v = await within(Promise.resolve(promise), skip ? 1 : ms);
     let r;
     try { r = fmt(v); } catch { r = ['na', 'n/a']; }
-    li.innerHTML = `${tag[r[0]]} <b>${key.padEnd(7, ' ').replace(/ /g, '&nbsp;')}</b> ${r[1]}`;
+    li.innerHTML = `${tag[r[0]]} <b>${K(key)}</b> ${r[1]}`;
     if (r[0] === 'wn') { warns++; bootSfx.warn(); } else if (r[0] === 'er') { fails++; bootSfx.warn(); } else bootSfx.ok();
     progress();
     await wait(140);
     return v;
   };
 
-  state.textContent = 'POWER-ON SELF TEST';
+  state.textContent = M ? 'Checking systems' : 'POWER-ON SELF TEST';
   await wait(350);
   const word = $('#bootWord');
-  word.innerHTML = 'ATLAS'.split('').map((c, i) => `<span class="c" style="animation-delay:${i * 90}ms">${c}</span>`).join('');
-  word.classList.add('on');
+  if (M) nameWord();
+  else { word.innerHTML = 'ATLAS'.split('').map((c, i) => `<span class="c" style="animation-delay:${i * 90}ms">${c}</span>`).join(''); word.classList.add('on'); }
   [0, 90, 180, 270, 360].forEach(d => setTimeout(() => bootSfx.key(), d));
 
   // ask everything at once; each line waits for its own answer
@@ -89,7 +122,7 @@ export async function runBoot({ auto = false, weather, reveal, quick } = {}) {
   const diagP = infoP.then(() => ok() ? api.get('/api/diag', { timeout: 5000 }) : null);
   const wxP = weather ? Promise.resolve(weather()).catch(() => null) : Promise.resolve(null);
 
-  line(`${tag.ok} <b>BIOS&nbsp;&nbsp;&nbsp;</b> ATLAS ${esc(api.info?.version || '')} · ${esc(navigator.platform || '')} · ${new Date().toLocaleDateString('en-GB')}`); progress();
+  line(M ? `${tag.ok} <b>${K('BIOS')}</b> version ${esc(api.info?.version || '')}, ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}` : `${tag.ok} <b>BIOS&nbsp;&nbsp;&nbsp;</b> ATLAS ${esc(api.info?.version || '')} · ${esc(navigator.platform || '')} · ${new Date().toLocaleDateString('en-GB')}`); progress();
   await wait(160);
   const info = await check('LINK', infoP, 3000, v => v && api.online
     ? ['ok', `${esc(v.host || 'host')} · ${esc((v.ips || [])[0] || '127.0.0.1')}${v.remote ? ' · tailscale ' + esc(typeof v.remote === 'string' ? v.remote : v.remote.ip || v.remote.host || 'up') : ''}${v.https_port ? ' · tls :' + v.https_port : ''}`]
@@ -104,7 +137,7 @@ export async function runBoot({ auto = false, weather, reveal, quick } = {}) {
   });
   const ai = info?.ai || {};
   await check('CORE', Promise.resolve(info), 1, () => {
-    if (!api.online) return ['er', 'offline'];
+    if (!api.online) return solo.ready() ? ['ok', 'PC off · this phone answers through Claude'] : ['er', 'offline'];
     if (ai.model) return ['ok', `${esc(ai.model)}${ai.tools ? ' · tools' : ''}${ai.vision ? ' · vision' : ''}${ai.speed?.tokens_per_s ? ` · ${Math.round(ai.speed.tokens_per_s)} tok/s` : ''}`];
     if (ai.pull?.status && !['success', 'error'].includes(ai.pull.status)) return ['wn', `downloading ${esc(ai.pull.model || '')} ${ai.pull.pct || 0}%`];
     return ['er', ai.installed === false ? 'engine not installed' : 'no model loaded'];
@@ -129,7 +162,7 @@ export async function runBoot({ auto = false, weather, reveal, quick } = {}) {
     return d.length ? ['ok', `${d.length} devices · ${d.filter(x => x.on).length} on · ${[...new Set(d.map(x => x.kind))].join(' ')}`] : ['na', 'no devices found'];
   });
   const g = store.d.growth?.stats || {};
-  line(`${tag.ok} <b>MEMORY&nbsp;</b> ${(store.d.memory || []).length} facts · ${g.knowledge ?? '–'} items · ${(store.d.lessons || []).length} lessons · ${(store.d.shortcuts || []).length} shortcuts`); progress();
+  line(`${tag.ok} <b>${M ? K('MEMORY') : 'MEMORY&nbsp;'}</b> ${(store.d.memory || []).length} facts · ${g.knowledge ?? '–'} items · ${(store.d.lessons || []).length} lessons · ${(store.d.shortcuts || []).length} shortcuts`); progress();
   await wait(140);
   const wx = await check('WX', wxP, 2500, v => v?.now ? ['ok', `${esc(v.place || '')} ${Math.round(v.now.temp)}° · ${esc(v.now.text || '')} · wind ${Math.round(v.now.wind || 0)}`] : ['na', 'no weather data']);
   const diag = await check('DIAG', diagP, 4000, v => {
@@ -139,7 +172,8 @@ export async function runBoot({ auto = false, weather, reveal, quick } = {}) {
   });
 
   bar.style.width = '100%';
-  state.textContent = fails ? `ONLINE WITH ${fails} FAULT${fails > 1 ? 'S' : ''}` : warns ? `SYSTEMS ONLINE · ${warns} WARNING${warns > 1 ? 'S' : ''}` : 'ALL SYSTEMS NOMINAL';
+  state.textContent = M ? (fails ? `Ready, with ${fails} problem${fails > 1 ? 's' : ''} to look at` : warns ? `Ready, with ${warns} warning${warns > 1 ? 's' : ''}` : 'All systems ready')
+    : fails ? `ONLINE WITH ${fails} FAULT${fails > 1 ? 'S' : ''}` : warns ? `SYSTEMS ONLINE · ${warns} WARNING${warns > 1 ? 'S' : ''}` : 'ALL SYSTEMS NOMINAL';
   bootSfx.done();
   await wait(skip ? 0 : 650);
   clearInterval(clock);
@@ -149,5 +183,6 @@ export async function runBoot({ auto = false, weather, reveal, quick } = {}) {
   await sleep(700);
   el.hidden = true;
   el.classList.remove('out', 'running');
+  sky?.destroy();
   return { warns, fails, wx, diag, ai: info?.ai };
 }

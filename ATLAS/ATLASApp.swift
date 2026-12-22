@@ -50,7 +50,8 @@ final class AppModel: ObservableObject {
 }
 
 enum Theme {
-    static let background = Color(red: 0.016, green: 0.04, blue: 0.063)
-    static let accent = Color(red: 0.27, green: 0.88, blue: 1.0)
-    static let backgroundUI = UIColor(red: 0.016, green: 0.04, blue: 0.063, alpha: 1)
+    // 4.6: the app's own screens match the page's Red look (red light on true black)
+    static let background = Color(red: 0, green: 0, blue: 0)
+    static let accent = Color(red: 1.0, green: 0.23, blue: 0.19)
+    static let backgroundUI = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
 }

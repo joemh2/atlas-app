@@ -1,7 +1,7 @@
 // Keeps the ATLAS app available offline. Your data and the AI are never cached here.
-const V = 'atlas-4.2.3';
-const SHELL = ['./', 'index.html', 'app.css', 'hud.css', 'holo.css', 'type.css', 'cinema.css', 'fonts/atlas-sans-300.woff', 'fonts/atlas-sans-400.woff', 'fonts/atlas-sans-500.woff', 'fonts/atlas-code-400.woff', 'manifest.webmanifest',
-  'js/app.js', 'js/api.js', 'js/brain.js', 'js/calc.js', 'js/core.js', 'js/food.js', 'js/boot.js', 'js/icons.js', 'js/palette.js', 'js/mods.js', 'js/bg.js', 'js/native.js', 'js/qr.js', 'js/remote.js', 'js/settings.js', 'js/skills.js', 'js/store.js', 'js/ui.js', 'js/util.js', 'js/views.js', 'js/voice.js', 'js/ambient.js', 'js/solo.js',
+const V = 'atlas-4.8.0';
+const SHELL = ['./', 'index.html', 'app.css', 'hud.css', 'holo.css', 'type.css', 'cinema.css', 'meridian.css', 'fonts/atlas-serif-400.woff', 'fonts/atlas-serif-400i.woff', 'fonts/atlas-serif-600.woff', 'fonts/atlas-sans-300.woff', 'fonts/atlas-sans-400.woff', 'fonts/atlas-sans-500.woff', 'fonts/atlas-code-400.woff', 'manifest.webmanifest',
+  'js/app.js', 'js/api.js', 'js/brain.js', 'js/calc.js', 'js/core.js', 'js/food.js', 'js/boot.js', 'js/icons.js', 'js/palette.js', 'js/mods.js', 'js/bg.js', 'js/native.js', 'js/qr.js', 'js/remote.js', 'js/settings.js', 'js/skills.js', 'js/store.js', 'js/ui.js', 'js/util.js', 'js/views.js', 'js/voice.js', 'js/ambient.js', 'js/solo.js', 'js/money.js', 'js/sky.js', 'js/dots.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));

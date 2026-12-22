@@ -12,6 +12,46 @@ export const DEFAULT_CHIPS = ['Brief me', 'System status', "What's on my screen?
 // The heart of a command, matching the PC's version, so learned fixes apply however it's phrased.
 const FILLER = /\b(please|pls|could you|can you|would you|will you|for me|atlas|hey|ok|okay|right now|now|thanks|thank you|cheers|sir|ma'?am|mate|just|go ahead and)\b/g;
 export const normPhrase = s => String(s || '').toLowerCase().replace(/\u2019/g, "'").replace(/[^\w\s%'+-]/g, ' ').replace(FILLER, ' ').split(/\s+/).filter(Boolean).join(' ').slice(0, 120);
+// When the AI is there, only these instant, mechanical commands are answered by the built-in shortcuts; everything
+// else goes to the AI, the way Discord and phone calls always have (smarter: it reads what you actually meant).
+// Settings > "Let the AI answer everything else" switches back to all the shortcuts.
+const INSTANT = new Set(['call-atlas', 'guest-on', 'guest-off', 'scan-receipt', 'geo-remind', 'set-home', 'stop', 'repeat', 'sleep', 'wake', 'handsfree', 'mute', 'unmute', 'speed', 'voice-change', 'theme', 'listening',
+  'settings', 'connect', 'myname', 'units', 'homecity', 'goal', 'birthday',
+  'upgrade-feature', 'upgrade-rollback', 'upgrade-undo', 'upgrade-reset', 'upgrade-fix', 'upgrade-list', 'upgrade',
+  'time', 'date', 'dayof', 'time-in', 'timer-query', 'timer-cancel', 'timer-add', 'timer', 'stopwatch', 'focus', 'alarm-list',
+  'alarm-cancel', 'alarm', 'snooze',
+  'shop-add', 'todo-add', 'shop-read', 'todo-read', 'tick', 'list-remove', 'list-clear', 'list-create', 'list-add', 'list-read',
+  'list-delete', 'list-names', 'note-add', 'note-empty', 'note-read', 'note-del', 'note-clear',
+  'ring', 'contact-add', 'call', 'text', 'email', 'callme', 'callme-phone',
+  'kcal-query', 'protein-query', 'food-log-read', 'food-undo', 'food-clear', 'kcal-custom', 'kcal-lookup', 'water', 'weight',
+  'weight-query', 'food-log', 'scan-food', 'fridge-chef', 'look', 'read', 'screen', 'screenshot', 'camera',
+  'pc-lock', 'pc-power', 'pc-cancel-shutdown', 'volume', 'media', 'battery', 'location', 'ip', 'torch',
+  'drive-start', 'drive-stop', 'drive-far', 'open', 'folder', 'maps', 'shortcut', 'calc', 'tip', 'units-convert', 'breathe',
+  'alarm-listen', 'park', 'park-find', 'park-meter', 'park-clear', 'iou-settle', 'iou-add', 'iou-one', 'iou-list', 'spend-undo', 'spend',
+  'spend-summary', 'budget', 'dictate', 'scribe']);
+// on the phone these act on the phone itself (the AI's versions act on the PC): "play ..." opens it here
+const DEVICE_ONLY = new Set(['play', 'search']);
+// 4.6: with the PC's AI there, it answers nearly everything, so it follows what you actually mean. Only these stay
+// built-in: controls for ATLAS itself and things only this device can do (its torch, camera, location)...
+const ALWAYS = new Set(['call-atlas', 'guest-on', 'guest-off', 'scan-receipt', 'geo-remind', 'set-home', 'stop', 'repeat', 'sleep', 'wake', 'handsfree', 'mute', 'unmute', 'speed', 'voice-change', 'theme', 'listening',
+  'settings', 'connect', 'torch', 'camera', 'look', 'scan-food', 'fridge-chef', 'screenshot', 'park', 'park-find', 'park-meter', 'park-clear',
+  'drive-start', 'drive-stop', 'drive-far', 'location', 'breathe', 'dictate', 'scribe', 'upgrade-undo', 'upgrade-rollback', 'upgrade-reset']);
+// ...short, plain commands where a second's wait would annoy ("pause", "volume up", "set a timer for 5 minutes")...
+const SHORT = new Set(['time', 'date', 'dayof', 'time-in', 'timer-query', 'timer-cancel', 'timer-add', 'timer', 'stopwatch', 'focus',
+  'alarm-list', 'alarm-cancel', 'alarm', 'snooze', 'volume', 'media', 'pc-lock', 'pc-cancel-shutdown', 'battery', 'ip', 'calc', 'units-convert', 'tip',
+  'myname', 'units', 'homecity', 'goal', 'birthday', 'contact-add']);
+// ...food and health logging (the AI has no tool for those), and on the phone what opens the phone's own apps
+const LOGS = new Set(['kcal-query', 'protein-query', 'food-log-read', 'food-undo', 'food-clear', 'kcal-custom', 'kcal-lookup', 'water', 'weight', 'weight-query', 'food-log']);
+const PHONE_ACTS = new Set(['call', 'text', 'email', 'open', 'maps', 'callme-phone', 'ring']);
+// guest mode on the PC: only harmless controls stay built in; everything else goes to the server, which limits it
+const GUEST_OK = new Set(['stop', 'mute', 'unmute', 'volume', 'media', 'time', 'date', 'time-in', 'timer', 'timer-query', 'timer-cancel', 'calc', 'units-convert', 'guest-on', 'guest-off']);
+const guestHere = () => isHost && !!store.d.guestmode?.on;
+const builtIn = (name, words) => ALWAYS.has(name) || (SHORT.has(name) && words <= 7) || (LOGS.has(name) && words <= 12)
+  || (!isHost && (PHONE_ACTS.has(name) || DEVICE_ONLY.has(name)));
+// a quick command's reply that means it couldn't do what it guessed you meant
+const WEAK = /^(sorry\b|i don'?t (have|know|see|understand)|i couldn'?t|i can'?t find|i didn'?t (catch|understand|get)|there'?s no |no (contact|number|such)|which (one|list|contact)|i'?m not sure)/i;
+const PRONOUN = /^(?:please |can you |could you )?(?:add|put|stick|pop|note( down)?|save|write( down)?|remember|jot( down)?) (?:it|that|this|them|those|these)\b/;
+const weakReply = r => { const t = typeof r === 'string' ? r : r && !r.card && !r.pending ? (r.text || '') : ''; return !!t && WEAK.test(t.trim()); };
 const CHATTY = new Set(['greet', 'thanks', 'howareyou', 'identity', 'help', 'joke', 'fact', 'coin', 'dice', 'random-number', 'choose', 'rps']);
 
 export function createBrain(A) {
@@ -46,6 +86,17 @@ export function createBrain(A) {
       A.setThinking(true);
       const local = () => opts.onEvent?.({ type: 'local' });  // handled here: too late to take it back (app.js earHold)
       try {
+        if (guestHere()) {
+          this.pending = null;
+          for (const s of skills) {
+            if (!GUEST_OK.has(s.name)) continue;
+            let m; try { m = s.test(ctx); } catch { continue; }
+            if (!m) continue;
+            const r = await s.run(m, ctx);
+            if (r != null) { local(); return this.respond(r, { intent: s.name, source, user: t }); }
+          }
+          return api.online && api.aiReady ? await this.askAI(ctx) : this.respond('Guest mode is on, and I need the AI for that one.', { intent: 'guest', source, user: t });
+        }
         // 1. an answer to a question I just asked
         if (this.pending && Date.now() - this.pending.t < 180000) {
           const p = this.pending;
@@ -54,8 +105,11 @@ export function createBrain(A) {
           const r = await this.answerPending(p, ctx);
           if (r !== undefined) return this.respond(r, { intent: 'pending:' + p.kind, source, user: t });
         } else this.pending = null;
+        // with the AI there, it answers everything but instant commands (it follows the conversation itself too)
+        const smart = store.dev.smartAll !== false && (api.online ? api.aiReady : solo.ready()) && source !== 'routine';
         // 2. short follow-ups like "and tomorrow?"
-        const fu = this.followUp(ctx);
+        // (still rewritten after an instant command: "how many calories in a croissant" ... "what about a bagel")
+        const fu = smart && !INSTANT.has(this.last?.intent) ? null : this.followUp(ctx);
         if (fu) { local(); return this.handle(fu, { source, quiet: true }); }
         // 3. your routines
         const rt = this.routineFor(ctx.l);
@@ -63,14 +117,22 @@ export function createBrain(A) {
         // 4. built-in skills, unless ATLAS has learned that one of them gets this phrase wrong
         const key = normPhrase(t);
         const rerouted = (store.d.reroute || []).some(r => r.norm === key);
-        for (const s of rerouted ? [] : skills) {
+        // the PC's AI there: nearly everything goes to it (builtIn); the phone on its own (Claude, no PC tools): the
+        // phone still does lists, notes and timers itself; no AI at all: every built-in command
+        const words = ctx.l.split(/\s+/).filter(Boolean).length, pcAI = api.online && api.aiReady;
+        for (const s of rerouted ? [] : !smart ? skills : skills.filter(x => pcAI ? builtIn(x.name, words) : INSTANT.has(x.name) || (!isHost && DEVICE_ONLY.has(x.name)))) {
           let m;
           try { m = s.test(ctx); } catch (e) { console.error('skill test', s.name, e); continue; }
           if (!m) continue;
+          // "add it to the list", "note that": what "it" is lives in the conversation, so the AI handles those
+          if (smart && PRONOUN.test(ctx.l) && /add|note|list|shop|todo/.test(s.name)) continue;
           let r;
           local();
           try { r = await s.run(m, ctx); } catch (e) { console.error('skill', s.name, e); r = "Sorry, something went wrong with that."; }
           if (r == null) continue;
+          // with the AI there, a quick command that couldn't do it ("I don't have...", "I couldn't find...") was probably
+          // the wrong reading of what you said: the AI gets it instead of a confused answer
+          if (smart && weakReply(r)) { console.info('quick command gave up, asking the AI:', s.name); break; }
           if (source !== 'routine' && !CHATTY.has(s.name)) this.observe(t, s.name, r);
           return this.respond(r, { intent: s.name, source, user: t });
         }
@@ -200,8 +262,8 @@ export function createBrain(A) {
     },
 
     remember(user, text) {
-      if (user) this.history.push({ role: 'user', content: user });
-      if (text) this.history.push({ role: 'assistant', content: text });
+      if (user) this.history.push({ role: 'user', content: user, t: Date.now() });
+      if (text) this.history.push({ role: 'assistant', content: text, t: Date.now() });
       if (this.history.length > 24) this.history.splice(0, this.history.length - 24);
     },
 
@@ -236,7 +298,9 @@ export function createBrain(A) {
       voice.stop();
       m.status?.('Thinking on the phone');
       try {
-        const text = (await solo.ask(ctx.t, this.history.slice(-10))).replace(/\*\*|__|^#+\s*/gm, '').trim();
+        const hist = this.history.slice(-10);
+        // no signal for Claude: the iPhone's own AI (iOS 26) answers instead
+        const text = (await solo.ask(ctx.t, hist).catch(e => (solo.local() ? solo.askLocal(ctx.t, hist) : Promise.reject(e)))).replace(/\*\*|__|^#+\s*/gm, '').trim();
         m.done(); m.set(text);
         if (store.dev.speak) voice.speak(text);
         ui.liveCaption(text, true);
@@ -283,7 +347,7 @@ export function createBrain(A) {
         if (force && buf.trim()) { voice.enqueue(buf); buf = ''; }
       };
       const tidy = t => t.replace(/\*\*|__|^#+\s*/gm, '').trim();
-      const body = { text: ctx.t, history: this.history.slice(-10), device: isHost ? 'computer' : 'phone', device_id: store.dev.id, rid: ctx.rid, ...(A.here?.() || {}) };
+      const body = { text: ctx.t, history: this.history.slice(-20), device: isHost ? 'computer' : 'phone', device_id: store.dev.id, rid: ctx.rid, ...(A.here?.() || {}) };
       try {
         const last = await api.agent(body, ev => {
           ctx.onEvent?.(ev);

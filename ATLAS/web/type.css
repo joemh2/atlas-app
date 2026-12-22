@@ -1,3 +1,6 @@
+/* 4.6: kept for the Classic look. Everything here sits in the "classic" cascade layer, so the new look (meridian.css,
+   unlayered) wins where it sets something; with Settings > Look > Classic it all applies as before. */
+@layer classic {
 /* Type. On the PC: Windows' own Bahnschrift, a DIN engineering face, set semi-condensed; labels condensed and in
    capitals, figures tabular. On the phone the bundled Atlas Sans (a Fira Sans subset) stands in. Only the console,
    process table and start-up log use a monospace. */
@@ -44,5 +47,6 @@ button, input, select, textarea { font-family: inherit; font-stretch: inherit; }
   font-family: var(--code); font-stretch: normal; letter-spacing: 0; }
 
 /* no soft, rounded "app" shapes: square corners everywhere, circles only where a circle means something */
-*, *::before, *::after { border-radius: 0 !important; }
-#tabbar .talk, .breathe-circle, .swatch, .dot, .live-dot { border-radius: 50% !important; }
+html:not([data-look=meridian]) *, html:not([data-look=meridian]) *::before, html:not([data-look=meridian]) *::after { border-radius: 0 !important; }
+html:not([data-look=meridian]) :is(#tabbar .talk, .breathe-circle, .swatch, .dot, .live-dot) { border-radius: 50% !important; }
+}

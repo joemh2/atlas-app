@@ -8,7 +8,7 @@ export const SHARED_DEFAULTS = {
   profile: { name: 'Joe', hon: 'sir', assistant: 'ATLAS', wake: ['atlas', 'hey atlas', 'okay atlas'], birthday: '0000-11-12', city: 'Chislehurst', lat: 51.4167, lon: 0.0667, units: 'uk', clock24: true, team: '', watch: [] },
   goals: { kcal: 2000, protein: 120, water: 8 },
   notes: [], todos: [], shopping: [], reminders: [], alarms: [], food: {}, water: {}, weight: [], memory: [], contacts: [], countdowns: [],
-  events: [], lists: {}, ping: null,
+  events: [], lists: {}, ping: null, geo: [], deliveries: null, guestmode: null,
   research: [], diary: [], watch: [], notice: null, beam: null, netdevices: [], pilot: null, mode: null,
   lessons: [], shortcuts: [], proposals: [], reroute: [], growth: {}, pronounce: {},
   routines: [
@@ -17,10 +17,11 @@ export const SHARED_DEFAULTS = {
     { id: 'r-gym', trigger: 'workout mode, gym time, workout time', say: "Workout mode. Let's get to it{hon}.", steps: ['set a 45 minute timer called workout'] },
   ],
   apps: {},
+  spending: [], budgets: {}, ious: [], parking: null,   // 4.5: money and where you parked
 };
 
 export const DEVICE_DEFAULTS = {
-  engine: 'auto', sysVoice: '', rate: 1, pitch: 0.95, speak: true, sounds: true, theme: 'signal', motion: 'full', look: 'film',
+  engine: 'auto', sysVoice: '', rate: 1, pitch: 0.95, speak: true, sounds: true, theme: 'starlight', motion: 'full', look: 'meridian',
   handsFree: false, followUp: true, lang: 'en-GB', tab: 'log', camera: false, booted: false, id: '',
   view: 'home', stt: 'auto', bargeIn: true, remoteMode: 'pad', screenQ: 'low', liveType: false,
 };

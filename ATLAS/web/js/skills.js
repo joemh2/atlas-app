@@ -3,6 +3,8 @@
 import { pick, cap, fmtTime, fmtDateSpoken, fmtDur, fmtWhen, relDay, parseDuration, extractWhen, removeSpans, findDate, dayKey, addDays, daysBetween, startOfDay, fmtNum, numberize, ordinal, DAYS, uid, distKm } from './util.js';
 import { calc, convertUnits, parseCurrency, CURRENCIES } from './calc.js';
 import { parseFoods, findFood } from './food.js';
+import { parseMoney, logSpend, undoSpend, setBudget, summary as spendSummary, addIou, settle as settleIou, iouSummary, iouWith, categoryNamed } from './money.js';
+import { native } from './native.js';
 import { store } from './store.js';
 import { api, isHost } from './api.js';
 
@@ -219,11 +221,33 @@ export function buildSkills(A) {
   skill('voice-change', /\b(change|switch|different|new) (your |the )?voice\b|voice settings/, () => { A.openSettings('voice'); return 'Here are the voices you can choose from.'; });
   skill('theme', /\b(?:change|switch|set|make)(?: the| your)? (?:theme|colou?rs?|interface|hud)(?: to| colour to)? (\w+)$|^(\w+) (?:theme|mode)$|^go (\w+)$/, m => {
     const word = (m[1] || m[2] || m[3] || '').toLowerCase();
-    const map = { blue: 'ion', cyan: 'ion', ion: 'ion', default: 'ion', normal: 'ion', gold: 'solar', amber: 'solar', orange: 'solar', yellow: 'solar', solar: 'solar', purple: 'nebula', violet: 'nebula', pink: 'nebula', nebula: 'nebula', green: 'verdant', emerald: 'verdant', verdant: 'verdant', red: 'crimson', crimson: 'crimson', white: 'glacier', silver: 'glacier', ice: 'glacier', glacier: 'glacier' };
+    const map = { blue: 'starlight', starlight: 'starlight', default: 'starlight', normal: 'starlight', night: 'starlight', cyan: 'holo', holo: 'holo', ion: 'holo', gold: 'solar', amber: 'solar', orange: 'solar', yellow: 'solar', solar: 'solar', purple: 'nebula', violet: 'nebula', pink: 'nebula', nebula: 'nebula', green: 'verdant', emerald: 'verdant', verdant: 'verdant', red: 'red', crimson: 'red', white: 'glacier', silver: 'glacier', ice: 'glacier', glacier: 'glacier', mono: 'mono', grey: 'mono', gray: 'mono' };
+    if (word === 'classic' || word === 'old') { store.setDev('look', 'film'); A.setTheme(store.dev.theme === 'red' || store.dev.theme === 'starlight' ? 'holo' : store.dev.theme); return H('The classic look it is{hon}.'); }
+    if (word === 'new' || word === 'sky') { store.setDev('look', 'meridian'); A.setTheme(store.dev.theme); return H('The night sky it is{hon}.'); }
     if (!map[word]) return null;
     A.setTheme(map[word]);
     return H(`${cap(word)} it is{hon}.`);
   });
+  // reminders for a place, set on the iPhone (4.6): "remind me to buy milk when I get home / when I'm near Tesco"
+  skill('geo-remind', /^remind me (?:to |about )?(.+?) when (?:i(?:'m| am| get| arrive)?|we(?:'re| get)?) (?:back )?(?:(home|back home)|(?:near|at|to|by) (?:the |a |an )?(.+))$/, m => {
+    const place = m[2] ? 'home' : m[3].replace(/[.?!]+$/, '');
+    const text = cap(m[1].replace(/\bmy\b/g, 'your'));
+    store.update('geo', g => (g || []).filter(x => Date.now() - x.t < 14 * 86400e3).concat([{ id: uid(), place, text, t: Date.now() }]));
+    const where = place === 'home' ? 'you get home' : `you're near ${place}`;
+    return H(`I'll remind you when ${where}{hon}${native.ok ? '' : '. Your iPhone will pop it up (open the ATLAS app on it once so it picks this up)'}.`);
+  });
+  skill('set-home', /^(?:set|save|remember|mark) (?:this as |here as )?(?:my )?home(?: here| location| now)?$|^this is (?:my )?home$/, async () => {
+    if (!native.ok) return "Say that on your iPhone while you're at home, so I can save where home is.";
+    const r = await native.call('setHome', {}, 20000);
+    return r?.ok ? H("Saved this as home{hon}. When you get home I'll offer to turn on your PC, and 'when I get home' reminders will work.") : "I couldn't get your location. Allow ATLAS to use your location in the iPhone's Settings, then try again.";
+  });
+  // guest mode (4.8): friends can use ATLAS on the PC without your private things
+  skill('guest-on', /^(?:(?:turn|switch|put) on |start |go into |enable )?guest mode(?: on)?$|^(?:turn|switch|put) guest mode on$|^i(?:'ve| have) got (?:guests|people|friends) (?:over|round|here)$/, () => { A.setGuest(true); return 'Guest mode is on. Anyone here can ask me things, and your private things are off until you end it.'; });
+  skill('guest-off', /^(?:(?:turn|switch) off |end |stop |leave |exit |disable )guest mode$|^guest mode off$|^turn guest mode off$/, () => { if (isHost && store.d.guestmode?.on) return "Press End on the screen, or say it on your phone."; A.setGuest(false); return H('Guest mode is off{hon}.'); });
+  // a receipt into the money log (4.6)
+  skill('scan-receipt', /^(?:scan|log|add|snap|read)(?: a| this| my| the)? receipt$/, () => A.vision('receipt'));
+  // a hands-free voice call with ATLAS on this device (4.6)
+  skill('call-atlas', /^(?:let'?s talk|call mode|start a call|voice call|let'?s have a (?:chat|call)|stay on the line)$/, () => { setTimeout(() => A.startCall?.(), 50); return { text: '', silent: true, skip: true }; });
   // ATLAS phones you (sipcall.py): "call me", "call me in 10 minutes about the oven"
   skill('callme-phone', /^(?:call|ring|phone) me(?: back)?(?: (?:in|after) (\d+|a|an|one|two|three|five|ten|fifteen|twenty|thirty|forty five|sixty) (seconds?|secs?|minutes?|mins?|hours?|hrs?))?(?:,? (about|to say|and say|and tell me|to tell me|to remind me(?: to| about)?|re:?) (.+))?$/, async m => {
     const W = { a: 1, an: 1, one: 1, two: 2, three: 3, five: 5, ten: 10, fifteen: 15, twenty: 20, thirty: 30, 'forty five': 45, sixty: 60 };
@@ -231,6 +255,11 @@ export function buildSkills(A) {
     const unit = (m[2] || '').startsWith('h') ? 3600 : (m[2] || '').startsWith('s') ? 1 : 60;
     const delay = n * unit;
     const message = m[4] ? (/remind/.test(m[3]) ? 'Reminder: ' : '') + m[4] : (delay ? 'You asked me to call you.' : 'You asked me to call.');
+    // with the PC off (or no Linphone set up), this iPhone rings by itself
+    if ((!api.online || !api.info?.phone?.configured) && A.ringMe) {
+      if (!delay) return H("I'm right here{hon}. Say \"call me in 10 minutes\" and I'll ring this iPhone.");
+      if (A.ringMe(delay, message)) return H(`I'll ring this iPhone in ${n} ${(m[2] || 'minutes').replace(/s?$/, n === 1 ? '' : 's')}{hon}.`);
+    }
     const r = await api.post('/api/phone/call', { message, delay }).catch(e => ({ error: e.message }));
     if (r?.error) return r.error;
     return H(delay ? `I'll call you in ${n} ${(m[2] || 'minutes').replace(/s?$/, n === 1 ? '' : 's')}{hon}.` : 'Calling you now{hon}.');
@@ -424,12 +453,21 @@ export function buildSkills(A) {
     A.timers.add(s, 'focus');
     return H(`Focus session started for ${fmtDur(s)}{hon}. I'll let you know when it's time for a break.`);
   });
+  skill('alarm-listen', /^(?:stop|quit) listening (?:out )?for (?:smoke )?alarms?$|^(?:don'?t|do not) listen (?:out )?for (?:smoke )?alarms?$|^(?:turn|switch) (?:off|on) (?:the )?(?:smoke )?alarm (?:listener|detector|detection|listening)$|^(?:disable|enable) (?:the )?(?:smoke )?alarm (?:listener|detection|listening)$|^(?:start )?listen(?:ing)? (?:out )?for (?:smoke )?alarms?$/, async (m, ctx) => {
+    if (!api.online) return "The alarm listener uses your PC's microphone, so I need your PC for that.";
+    const off = /^(?:stop|quit|don'?t|do not|disable)|^(?:turn|switch) off/.test(ctx.l);
+    const r = await A.runTool('alarm_listener', { action: off ? 'off' : 'on' }).catch(() => null);
+    if (!r) return "I couldn't reach your PC.";
+    return off ? "Okay, I've stopped listening for alarms. Say “listen for alarms” to turn it back on."
+      : `I'm listening for alarms${r.wake_word_on === false ? ' (once the wake word is on)' : ''}. If a smoke alarm keeps beeping near your PC, I'll tell you here and on your phone.`;
+  });
   skill('alarm-list', /\b(what|which|show|list|read|any|check)( are)?( my| the)? alarms\b|do i have (any )?alarms|^(my )?alarms\??$|when is my alarm|what time is my alarm|what alarms/, () => {
     const as = [...store.d.alarms].sort((a, b) => a.at - b.at);
     if (!as.length) return 'You have no alarms set.';
     return `You have ${as.length === 1 ? 'one alarm' : as.length + ' alarms'}: ${listJoin(as.map(a => `${a.repeat ? (a.repeat === 'daily' ? 'every day' : 'weekdays') : relDay(new Date(a.at))} at ${clock(new Date(a.at))}${a.label ? ' for ' + a.label : ''}`))}.`;
   });
   skill('alarm-cancel', /\b(cancel|delete|remove|turn off|disable|clear|stop|switch off) (all |every )?(my |the |that )?((?:\d|[a-z :.]).*?)?\s*alarms?\b/, (m, ctx) => {
+    if (/\blisten|\blistener\b|\bdetect|\bsmoke\b/.test(ctx.l)) return null;   // the alarm listener, not your alarms
     const as = store.d.alarms;
     if (!as.length) return 'There are no alarms to cancel.';
     if (m[2] || /alarms\b/.test(ctx.l) || as.length === 1) { const n = as.length; store.set('alarms', []); return n === 1 ? 'Alarm cancelled.' : `All ${n} alarms cancelled.`; }
@@ -667,6 +705,127 @@ export function buildSkills(A) {
     return `You have these lists: ${listJoin(names)}.`;
   });
 
+  // ---------------------------------------------------------------- 4.5: where I parked (this phone's location: works with the PC off)
+  const compass = (a, b) => {
+    const r = Math.PI / 180, y = Math.sin((b.lon - a.lon) * r) * Math.cos(b.lat * r);
+    const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lon - a.lon) * r);
+    return ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(((Math.atan2(y, x) / r) + 360) % 360 / 45) % 8];
+  };
+  const PARK_RE = /^(?:please )?(?:remember|save|note|mark|log|pin)(?: down)? (?:where i(?:'ve| have)? parked|where i(?:'ve| have)? left the car|my parking (?:spot|space)|where (?:my|the) car is)(?:[,:]? (.+))?$|^i(?:'ve| have)? (?:just )?parked(?: the car| up)?(?:[,:]? (.+))?$/i;
+  skill('park', PARK_RE, async (m, ctx) => {
+    const raw = PARK_RE.exec(ctx.t) || m;
+    const note = cap(String(raw[1] || raw[2] || '').replace(/^(?:it'?s |it is )/i, '').replace(/[.!]+$/, '').trim());
+    const pos = await A.gps().catch(() => null);
+    if (!pos && !note) return "I couldn't get your location. Tell me where it is instead, like “I parked on level 3 by the lifts”.";
+    store.set('parking', { t: Date.now(), lat: pos?.lat ?? null, lon: pos?.lon ?? null, acc: pos?.acc ?? null, note, until: null });
+    return H(`Got it{hon}. I've saved where you parked${note ? ': ' + note : ''}.`) + (pos ? '' : " I couldn't get your exact location, so I've kept just that.");
+  });
+  skill('park-find', /^(?:where (?:did i|have i|i) (?:park|parked)(?: the car| it)?|where did i leave (?:the|my) car|where(?:'s| is) (?:my|the) car(?: parked)?|find my car|take me (?:back )?to (?:my|the) car|where am i parked|how far (?:away )?is (?:my|the) car)\??$/, async () => {
+    const p = store.d.parking;
+    if (!p) return null;   // nothing saved here: memory may have it ("remember that my car is on level 3")
+    const ago = fmtDur(Math.round((Date.now() - p.t) / 60000) * 60 || 60);
+    const note = p.note ? ` ${p.note.replace(/[.]?$/, '.')}` : '';
+    const meter = p.until && p.until > Date.now() ? ` Your parking runs out at ${clock(new Date(p.until))}.` : '';
+    if (p.lat == null) return `You parked ${ago} ago.${note}${meter}`;
+    const here = await A.gps().catch(() => null);
+    const apple = /iPhone|iPad|Mac/.test(navigator.userAgent);
+    const url = apple ? `https://maps.apple.com/?daddr=${p.lat},${p.lon}&dirflg=w` : `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=walking`;
+    let where = '';
+    if (here) {
+      const m = distKm(here.lat, here.lon, p.lat, p.lon) * 1000;
+      where = m < 40 ? "You're right by it. " : `It's about ${m < 1000 ? Math.round(m / 10) * 10 + ' metres' : fmtNum(m / 1000, 1) + ' km'} ${compass(here, p)} of you, around ${Math.max(1, Math.round(m / 80))} minute${Math.round(m / 80) > 1 ? 's' : ''} on foot. `;
+    }
+    return { text: `${where}You parked ${ago} ago.${note}${meter}`, card: { type: 'link', url, label: 'Walk to your car' } };
+  });
+  skill('park-meter', /^(?:i(?:'ve| have)? (?:got|paid for|bought|paid)|i have|i got|there'?s) (.+?) (?:left )?(?:on|of) (?:the |my )?(?:meter|ticket|parking(?: ticket)?)$|^i(?:'ve| have)? (?:paid for|got|bought|paid) (.+?) (?:of )?parking$|^i(?:'m| am) parked (?:here )?for (.+)$|^(?:my )?(?:parking(?: ticket)?|ticket|meter|pay and display) (?:runs out|ends|expires|is up|finishes|runs till|runs until|lasts till|is until|is till) (?:at )?(.+)$/, (m, ctx) => {
+    let until = null;
+    const dur = m[1] || m[2] || m[3];
+    if (dur) { const sec = parseDuration(dur); if (sec) until = new Date(Date.now() + sec * 1000); }
+    else { const w = extractWhen(m[4], now()); if (w?.date) until = w.date; }
+    if (!until || until <= now()) return null;
+    const total = (until - now()) / 60000, before = total < 30 ? 5 : 10;
+    const at = new Date(+until - before * 60000);
+    store.add('reminders', { text: `Your parking runs out at ${clock(until)}. Time to move the car or top it up.`, at: +at, done: false, parking: true });
+    if (store.d.parking) store.update('parking', x => { x.until = +until; });
+    else store.set('parking', { t: Date.now(), lat: null, lon: null, note: '', until: +until });
+    return `I'll remind you at ${clock(at)}, ${before} minutes before your parking runs out at ${clock(until)}.`;
+  });
+  skill('park-clear', /^(?:forget|clear|delete) (?:where i parked|my parking(?: spot| space)?|the parking(?: spot)?)$|^i(?:'ve| have)? (?:moved|got back to|picked up) (?:the|my) car$/, () => {
+    store.set('parking', null);
+    store.update('reminders', arr => arr.filter(r => !(r.parking && !r.done)));
+    return 'Okay, parking spot cleared.';
+  });
+
+  // ---------------------------------------------------------------- 4.5: money (spending, budgets, IOUs; works with the PC off)
+  const splitIou = s => {
+    const fm = /^(.+?)(?: (?:for|from) (.+))?$/.exec(s.trim());
+    const words = fm[1].split(' ');
+    for (let i = 1; i <= Math.min(3, words.length - 1); i++) {
+      const amt = parseMoney(words.slice(i).join(' '));
+      if (amt != null && !/^(a|an|the|me|you|is|was)$/.test(words[i - 1])) return { who: words.slice(0, i).join(' '), amt, what: fm[2] || '' };
+    }
+    return null;
+  };
+  const openIou = (who, dir) => (store.d.ious || []).some(x => !x.settled && x.dir === dir && x.who.toLowerCase() === String(who).replace(/^my /, '').toLowerCase());
+  skill('iou-settle', ctx => {   // only someone with money owing: "she sent me back the photos" isn't about money
+    let m = /^(.+?) (?:paid|has paid|gave|sent|transferred) me(?: (.+?))? back(?: (.+))?$/.exec(ctx.l);
+    if (m && !/^i$/.test(m[1])) return openIou(m[1], 'owes_me') ? { who: m[1].replace(/^my /, ''), amt: parseMoney(m[2] || m[3] || ''), dir: 'owes_me' } : false;
+    m = /^i(?:'ve| have)? (?:paid|given|sent|transferred) (.+?) back(?: (.+))?$/.exec(ctx.l);
+    if (!m) return false;
+    const sp = m[2] ? { who: m[1], amt: parseMoney(m[2]) } : (splitIou(m[1]) || { who: m[1], amt: null });
+    return openIou(sp.who, 'i_owe') ? { who: sp.who.replace(/^my /, ''), amt: sp.amt, dir: 'i_owe' } : false;
+  }, m => settleIou(m.who, m.amt, m.dir));
+  skill('iou-add', ctx => {
+    let m = /^(.+?) owes me (.+?)(?: (?:for|from) (.+))?$/.exec(ctx.l);
+    if (m) { const amt = parseMoney(m[2]); return amt == null ? false : { who: m[1], amt, what: m[3] || '', dir: 'owes_me' }; }
+    m = /^i owe (.+)$/.exec(ctx.l);
+    const sp = m && splitIou(m[1]);
+    return sp ? { ...sp, dir: 'i_owe' } : false;
+  }, m => addIou(m.who.replace(/^my /, ''), m.amt, m.dir, m.what.replace(/^(?:the|a|an) /, '')));
+  skill('iou-one', /^how much (?:does|do) (.+?) owe me\??$|^how much do i owe (.+?)\??$|^do i owe (.+?) (?:anything|money)\??$|^does (.+?) owe me (?:anything|money)\??$/, m => iouWith(m[1] || m[2] || m[3] || m[4]));
+  skill('iou-list', /^(?:who owes me(?: money| anything)?|what am i owed|how much am i owed|who do i owe(?: money)?|what do i owe|how much do i owe|(?:my |any )?ious?)\??$/, (m, ctx) =>
+    iouSummary(/^(?:who|what|how much) do i owe/.test(ctx.l) ? 'i_owe' : /^who owes|am i owed/.test(ctx.l) ? 'owes_me' : null));
+  skill('spend-undo', /^(?:undo|delete|remove|scrap)(?: that| the)?(?: last)? (?:spend|spending|purchase|expense|payment)(?: entry)?$|^i didn'?t spend that$/, () => undoSpend());
+  skill('spend', ctx => {
+    const m = /^(?:i(?:'ve| have)? (?:just )?(?:spent|paid)|spent|paid) (.+?)(?: (?:on|for|at|in) (.+))?$/.exec(ctx.l);
+    if (!m) return false;
+    const amt = parseMoney(m[1]);
+    return amt == null ? false : { amt, what: (m[2] || '').replace(/^(?:a|an|the|some|my) /, '').trim() };
+  }, m => logSpend(m.amt, m.what));
+  const PERIOD = '(today|yesterday|this week|last week|this month|last month|this year|so far(?: this week)?)';
+  skill('spend-summary', new RegExp(`^(?:how much (?:have i|did i|i'?ve|i) (?:spent|spend)|what (?:have i|did i) (?:spent|spend)(?: money)?|(?:show me |what'?s )?my spending|spending)(?: (?:on|for) (.+?))?(?: ${PERIOD})?\\??$`), m => {
+    let cat = null;
+    if (m[1]) { cat = categoryNamed(m[1]); if (cat === 'other') cat = null; }
+    const period = !m[2] || /^so far/.test(m[2]) ? 'this week' : m[2];
+    return spendSummary(period, cat);
+  });
+  skill('budget', /^(?:set|make|give me|put|change)(?: me)? (?:a |my )?(?:weekly )?budget (?:of|to|at) (.+?)(?: a week| per week| weekly| each week)?(?: (?:for|on) (.+?))?(?: a week| per week)?$|^(?:my )?(?:weekly )?budget (?:for|on) (.+?) (?:is|of|to) (.+?)(?: a week| per week)?$|^(?:remove|delete|clear|cancel|stop) (?:my |the )?(?:(.+?) )?budget$/, m => {
+    if (m[5] !== undefined || /budget$/.test(m[0]) && !m[1] && !m[4]) return setBudget(0, m[5] || '');
+    const amt = parseMoney(m[1] || m[4]);
+    if (amt == null) return null;
+    return setBudget(amt, m[2] || m[3] || '');
+  });
+
+  // ---------------------------------------------------------------- 4.5: dictation and taking notes (the PC's microphone)
+  skill('dictate', /^(?:start |begin |turn on )?(?:dictat(?:e|ing|ion)(?: mode)?|type (?:what|everything) i say|type for me|voice typing)$|^(?:stop|end|finish|turn off) (?:dictating|dictation|typing|voice typing)$/, async (m, ctx) => {
+    if (!isHost) return null;   // on the phone the AI takes it (it uses the PC's microphone)
+    const stop = /^(?:stop|end|finish|turn off)/.test(ctx.l);
+    const r = await A.runTool('dictation', { action: stop ? 'stop' : 'start' }).catch(e => ({ error: e.message }));
+    if (r.error) return r.error;
+    if (stop) return r.stopped ? `Dictation off${r.words_typed ? `: ${r.words_typed} words typed` : ''}.` : "I wasn't dictating.";
+    return { text: 'Dictation on. Click where you want the words and talk; say “comma”, “full stop” or “new line”, “scratch that” to delete, and “stop dictating” when you’re done.', say: 'Dictation on. Go ahead.' };
+  });
+  skill('scribe', /^(?:start |begin )?(?:taking|take|make|keep) (?:some )?notes(?: (?:of|on|for|during|in) (?:this|the|my|our) (?:meeting|lecture|call|conversation|class|lesson|chat))?$|^(?:start|begin) (?:note ?taking|the notes)$|^(?:stop|end|finish) (?:taking )?(?:the )?notes$|^(?:stop|end) note ?taking$/, async (m, ctx) => {
+    if (!isHost) return null;
+    const stop = /^(?:stop|end|finish)/.test(ctx.l);
+    const r = await A.runTool('take_notes', { action: stop ? 'stop' : 'start' }).catch(e => ({ error: e.message }));
+    if (r.error) return r.error;
+    if (!stop) return { text: "I'm taking notes. Everything said near the PC goes down until you say “stop taking notes”; then I'll write it up with the action points.", say: "I'm taking notes." };
+    if (r.was_on === false) return "I wasn't taking notes.";
+    if (!r.saved_to_notes) return r.note || 'Stopped.';
+    return { text: `Saved to your notes: ${r.title}.${r.actions?.length ? ' To do: ' + r.actions.join('; ') + '.' : ''}`, card: { type: 'list', title: r.title, items: String(r.summary || '').split('\n').map(x => x.replace(/^- /, '')).filter(Boolean).concat((r.actions || []).map(a => 'To do: ' + a)) } };
+  });
+
   skill('note-add', /^(?:take|make|write|create|add|save)(?: me)? (?:a |an )?note(?: that| saying| to say| of)?[:,]? (.+)$|^note(?: that)?[:,]? (.+)$|^(?:jot|write) (?:this |that )?down[:,]? (.+)$/, (m, ctx) => {
     const raw = /^(?:take|make|write|create|add|save)(?: me)? (?:a |an )?note(?: that| saying| to say| of)?[:,]? (.+)$|^note(?: that)?[:,]? (.+)$|^(?:jot|write) (?:this |that )?down[:,]? (.+)$/i.exec(ctx.t);
     const text = cap(raw.slice(1).find(Boolean).trim());
@@ -727,8 +886,10 @@ export function buildSkills(A) {
     q = q.toLowerCase().replace(/^(my |the )/, '').trim();
     return store.d.contacts.find(c => c.name.toLowerCase() === q) || store.d.contacts.find(c => c.name.toLowerCase().startsWith(q) || q.startsWith(c.name.toLowerCase()));
   };
-  skill('call', /^(?:call|phone|ring|dial|facetime|video call|give) ([a-z0-9+' ()-]+?)(?: a (?:call|ring|bell))?(?: (?:on|using) (?:facetime|whatsapp))?$/, (m, ctx) => {
-    const target = m[1].trim();
+  // ("give" only with "a call / ring / bell": "give me my briefing" isn't a phone call)
+  skill('call', /^(?:(?:call|phone|ring|dial|facetime|video call) ([a-z0-9+' ()-]+?)(?: a (?:call|ring|bell))?|give ([a-z0-9+' ()-]+?) a (?:call|ring|bell))(?: (?:on|using) (?:facetime|whatsapp))?$/, (m, ctx) => {
+    const target = (m[1] || m[2]).trim();
+    if (target.split(/\s+/).length > 4 || /^(me|my|us|it|that|this|the (?:news|weather|time)|back)\b/.test(target)) return null;   // not a person: let the AI read it
     const ft = /facetime|video call/.test(ctx.l);
     const digits = numberize(target).replace(/[^\d+]/g, '');
     const c = digits.length >= 6 ? { name: target, phone: digits } : findContact(target);
@@ -739,8 +900,9 @@ export function buildSkills(A) {
   });
   skill('text', /^(?:text|message|send (?:a )?(?:text|message) to|sms|whatsapp) ([a-z' ]+?)(?:[,:]| saying| that| to say)? (.+)$/, (m, ctx) => {
     const raw = /^(?:text|message|send (?:a )?(?:text|message) to|sms|whatsapp) ([a-z' ]+?)(?:[,:]| saying| that| to say)? (.+)$/i.exec(ctx.t);
+    if (!raw) return null;
     const c = findContact(raw[1]);
-    if (!c || !c.phone) return `I don't have a number for ${raw[1]}.`;
+    if (!c || !c.phone) return null;   // unknown name: the AI works out who they mean (or asks)
     const body = raw[2].replace(/^(saying|that|to say)\s+/i, '');
     const wa = /whatsapp/.test(ctx.l);
     const url = wa ? `https://wa.me/${c.phone.replace(/^0/, '44').replace(/\D/g, '')}?text=${encodeURIComponent(body)}` : `sms:${c.phone}&body=${encodeURIComponent(body)}`;

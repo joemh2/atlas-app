@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "4.1.1"
-    CURRENT_PROJECT_VERSION: "6"
+    MARKETING_VERSION: "4.7.0"
+    CURRENT_PROJECT_VERSION: "10"
 targets:
   ATLAS:
     type: application
@@ -64,6 +64,7 @@ targets:
         NSLocationWhenInUseUsageDescription: ATLAS uses your location for local weather and drive mode.
         NSLocalNetworkUsageDescription: ATLAS connects to your PC on your home network.
         NSPhotoLibraryAddUsageDescription: ATLAS can save pictures you ask it to keep.
+        NSAlarmKitUsageDescription: ATLAS rings you like a phone call at the times you ask, even when your PC is off.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
           NSAllowsArbitraryLoadsInWebContent: true

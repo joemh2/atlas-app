@@ -336,3 +336,59 @@ export function distKm(lat1, lon1, lat2, lon2) {
   const a = Math.sin((lat2 - lat1) * r / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(a));
 }
+
+// After an answer, without the name: is this a follow-up for ATLAS (a question or a request), or a reaction or talk to
+// someone else ("haha nice", "yeah I know", the TV)? The same rule the PC's ear uses.
+const FOLLOWY = /^(what|what's|whats|who|who's|whose|when|when's|where|where's|why|how|how's|which|can you|could you|would you|will you|can i|could i|should i|should we|do you|did you|are you|is it|is there|are there|tell|play|set|give|show|find|search|look up|check|read|turn|make|add|put|open|close|start|stop|pause|resume|skip|next|previous|go back|repeat|remind|call|ring|text|send|email|message|book|switch|mute|unmute|louder|quieter|volume|and|also|then|what about|how about|actually|thanks|thank you|cheers|cancel|never mind|nevermind|again|one more|another|delete|remove|change|move|save|note|write|translate|define|explain|calculate|convert|take|get|join|leave|order|schedule|wake|shut|restart|launch|run|install|download|share|copy|clear|lock|dim|please)\b/;
+// a bare greeting or reaction ("Hello?", "What?", "Really?") isn't a follow-up for ATLAS (same list as the PC's ear.py)
+const REACTION = /^(?:(?:hello|hallo|hullo|hi|hiya|hey|oi|yo|what|huh|eh|sorry|pardon|really|seriously|yeah|yes|no|right|ok|okay|you what|for real|is it|are you|did you|you sure|honestly|why|why not|how come|what's that|who's that|who is it|what was that|where|when)(?: (?:there|mate|bro|man|guys|then|now))?)$/;
+const normWords = s => String(s || '').toLowerCase().replace(/[^\w\s']/g, ' ').replace(/\s+/g, ' ').trim();
+export function forMe(text) {
+  const t = String(text || '').trim(), n = normWords(t);
+  if (!n || REACTION.test(n)) return false;
+  return /\?$/.test(t) || FOLLOWY.test(n);
+}
+
+// Wake phrases made only of everyday words ("hello", "hey there") are ignored with Strict wake word on (as on the PC).
+const EVERYDAY = new Set(`hello hallo hullo hi hiya hey heya yo oi ok okay alright right yes yeah yep yup no nope nah sure fine cool nice great good
+thanks thank cheers please sorry pardon excuse me listen look wait stop go come here there now then just well so um uh er
+erm ah oh ooh wow mate bro dude man guys girl boy babe love buddy pal boss sir mum mom dad you your i i'm im me my we us our
+he she it it's its they them him her this that what who how why when where which the a an and or but if of to in on at by
+for with from up down out off over about like get got let let's lets see say tell know think want need make take give put
+do does did done is are was be been can could would will shall should may might must have has had morning evening night
+afternoon day today time home phone good hello there everyone everybody all one two some any not don't can't`.split(/\s+/));
+export function everyday(phrase) {
+  const w = String(phrase || '').toLowerCase().match(/[a-z']+/g) || [];
+  return w.length > 0 && w.every(x => EVERYDAY.has(x));
+}
+const FILLER_WORDS = new Set(['hey', 'ok', 'okay', 'hi', 'yo', 'um', 'umm', 'uh', 'uhh', 'erm', 'er', 'ah', 'so', 'oh', 'and', 'right', 'well']);
+export function wakePhrases(name = 'atlas', extra = [], strict = true) {
+  const n = normWords(name) || 'atlas';
+  const ph = new Set([n, `${n}'s`, `hey ${n}`, `ok ${n}`, `okay ${n}`, `hi ${n}`, `yo ${n}`]);
+  for (const x of extra || []) {
+    const e = normWords(x);
+    if (e && e !== 'wake up' && (!strict || e.split(' ').includes(n) || (e.length >= 4 && !everyday(e)))) ph.add(e);
+  }
+  if (n === 'atlas') {
+    for (const x of ['atlus', 'atlis', 'atless', 'atlass', 'hey atlus']) ph.add(x);
+    if (!strict) for (const x of ['hey at last', 'ok at last', 'okay at last', 'hey outlast']) ph.add(x);
+  }
+  return [...ph].sort((a, b) => b.length - a.length);
+}
+// "Atlas, lights off" -> { phrase: 'atlas', rest: 'lights off' }. Whole words only, and the name first (at most one
+// word other than "hey", "um"... before it), so "I read about Atlas" and "they at last" don't count.
+export function matchWakeText(text, phrases) {
+  const t = normWords(text);
+  if (!t) return null;
+  const padded = ` ${t} `;
+  let best = null;
+  for (const ph of phrases) {
+    const i = padded.indexOf(` ${ph} `);
+    if (i < 0) continue;
+    const before = t.slice(0, i).split(' ').filter(Boolean);
+    if (before.length > 2 || before.filter(w => !FILLER_WORDS.has(w)).length > 1) continue;
+    if (!best || i < best.i) best = { i, ph };
+  }
+  if (!best) return null;
+  return { phrase: best.ph, rest: t.slice(best.i + best.ph.length).trim() };
+}

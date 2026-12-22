@@ -24,9 +24,14 @@ jobs:
       - name: Build the app
         run: |
           set -o pipefail
-          xcodebuild -project ATLAS.xcodeproj -scheme ATLAS -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -n 80
+          build() {
+            xcodebuild -project ATLAS.xcodeproj -scheme ATLAS -configuration Release \
+              -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" "$@" build | tail -n 80
+          }
+          # ATLAS's call alert and on-device AI use iOS 26 when this Mac's Xcode has it; if those parts won't build here,
+          # build again without them (calls then ring as notifications; with no PC and no internet ATLAS needs Claude)
+          build || build SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) NO_ALARMKIT NO_FM'
 
       - name: Package ATLAS.ipa
         run: |

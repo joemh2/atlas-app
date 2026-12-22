@@ -2,7 +2,7 @@
 import { api, isHost } from './api.js';
 import { native } from './native.js';
 import { store } from './store.js';
-import { speakable, splitSentences, sleep } from './util.js';
+import { speakable, splitSentences, sleep, matchWakeText, wakePhrases } from './util.js';
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -138,6 +138,7 @@ export const voice = {
     if (this.making > 0) api.post('/api/tts', { cut: 1, screen: this.screen, answer: this.gen }).catch(() => { });
     this.queue = [];
     try { if (this.canSpeak) speechSynthesis.cancel(); } catch { }
+    if (this.nativeTalking) native.post('stopSpeaking');
     try { this.current?.stop(); } catch { }
     this.current = null;
     this.running = false;
@@ -150,7 +151,8 @@ export const voice = {
     try {
       let res;
       try {
-        res = await api.req('/api/tts', { method: 'POST', body: { text, speed: store.dev.rate || 1, screen: this.screen, answer, part, ...(lang ? { lang } : {}) }, raw: true, timeout: 20000 });
+        const quick = !isHost && store.dev.quickVoice !== false;   // phones: the quick voice, so answers start sooner
+      res = await api.req('/api/tts', { method: 'POST', body: { text, speed: store.dev.rate || 1, screen: this.screen, answer, part, ...(lang ? { lang } : {}), ...(quick ? { voice: 'local' } : {}) }, raw: true, timeout: 20000 });
       } catch (e) {
         // the PC didn't answer in time: its standard voice straight away (the device's own voice can be silent in the desktop app)
         if (typeof e?.code === 'number' || answer !== this.gen) return null;   // a real error, or cut off: nothing more to say
@@ -185,6 +187,11 @@ export const voice = {
     });
   },
   speakSystem(text) {
+    if (native.ok) {   // the iPhone app (the PC off): the phone's own best British voice, not the web one (often silent there)
+      this.nativeTalking = true;
+      return native.call('speak', { text: sayAs(text), rate: store.dev.rate || 1 }, 8000 + text.length * 120)
+        .finally(() => { this.nativeTalking = false; });
+    }
     if (!this.canSpeak) return sleep(Math.min(4000, text.length * 55));
     text = sayAs(text);
     return new Promise(resolve => {
@@ -381,20 +388,12 @@ export const voice = {
     this.setListening(false);
   },
 
-  // Does this text start with a wake phrase? Returns the rest of the sentence, or null.
+  // Does this text start with a wake phrase? Returns the rest of the sentence, or null. Strict like the PC: whole words,
+  // the name first, and no everyday-word phrases ("hello" was waking it).
   matchWake(text) {
     const p = store.d.profile;
-    const name = (p.assistant || 'ATLAS').toLowerCase();
-    const phrases = [...new Set([...(p.wake || []), `hey ${name}`, `ok ${name}`, `okay ${name}`, `hi ${name}`, name, ...(name === 'atlas' ? ['hey at last', 'ok at last', 'hey atlas'] : [])]
-      .map(s => s.toLowerCase().trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
-    const t = text.toLowerCase().replace(/[^\w\s']/g, ' ').replace(/\s+/g, ' ').trim();
-    for (const ph of phrases) {
-      const i = t.indexOf(ph);
-      if (i >= 0 && t.slice(0, i).split(' ').filter(Boolean).length <= 2) {
-        return { phrase: ph, rest: t.slice(i + ph.length).trim() };
-      }
-    }
-    return null;
+    const strict = api.info?.ear?.strict !== false;
+    return matchWakeText(text, wakePhrases(p.assistant || 'ATLAS', p.wake || [], strict));
   },
 };
 
