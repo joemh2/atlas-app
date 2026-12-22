@@ -11,7 +11,32 @@ const PARAMS = new URLSearchParams(location.search);
 export const localCopy = location.protocol === 'atlas:';
 if (localCopy && PARAMS.get('pc')) { try { localStorage.setItem('atlas.pc', PARAMS.get('pc')); } catch { } }
 let pcHost = ''; try { pcHost = PARAMS.get('pc') || localStorage.getItem('atlas.pc') || ''; } catch { }
-export const BASE = localCopy && pcHost ? `https://${pcHost.includes(':') && !pcHost.startsWith('[') ? '[' + pcHost + ']' : pcHost}:8766` : '';
+const urlOf = h => `https://${h.includes(':') && !h.startsWith('[') ? '[' + h + ']' : h}:8766`;
+export let BASE = localCopy && pcHost ? urlOf(pcHost) : '';
+
+// Your PC has two addresses: one on your home Wi-Fi, and one on Tailscale that works anywhere. The PC tells the phone both
+// (/api/info "hosts"), and whichever answers first is used: at the start, and again whenever the PC stops answering.
+let hosts = []; try { hosts = JSON.parse(localStorage.getItem('atlas.hosts') || '[]').filter(h => typeof h === 'string'); } catch { }
+let picking = null, pickedAt = 0;
+function saveHosts(list) {
+  if (!localCopy || !Array.isArray(list) || !list.length) return;
+  hosts = list.filter(h => typeof h === 'string' && /^[\d.]+$/.test(h)).slice(0, 5);
+  try { localStorage.setItem('atlas.hosts', JSON.stringify(hosts)); } catch { }
+}
+function pick() {
+  const all = [...new Set([pcHost, ...hosts].filter(Boolean))];
+  if (!localCopy || all.length < 2) return Promise.resolve(false);
+  if (picking) return picking;
+  pickedAt = Date.now();
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 5000);
+  picking = Promise.any(all.map(async h => {
+    const r = await fetch(urlOf(h) + '/api/ping', { signal: ctl.signal, cache: 'no-store' });
+    if ((await r.json()).name !== 'ATLAS') throw new Error('not ATLAS');
+    return h;
+  })).then(h => { BASE = urlOf(h); return true; }, () => false).finally(() => { clearTimeout(timer); ctl.abort(); picking = null; });
+  return picking;
+}
+pick();
 
 export const api = {
   online: false,
@@ -24,6 +49,7 @@ export const api = {
   setToken(t) { token = t; try { localStorage.setItem(TOKEN_KEY, t); } catch { } },
 
   async req(path, { method = 'GET', body, timeout = 15000, raw = false, signal } = {}) {
+    if (picking) await picking;   // finding which address works (5 seconds at most)
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeout);
     if (signal) signal.addEventListener('abort', () => ctl.abort());
@@ -41,7 +67,7 @@ export const api = {
       return data;
     } catch (e) {
       if (e.name === 'AbortError' && !signal?.aborted) e.code = 'timeout';
-      if (e instanceof TypeError || e.code === 'timeout') this.setOnline(false);
+      if (e instanceof TypeError || e.code === 'timeout') { this.setOnline(false); if (Date.now() - pickedAt > 4000) pick(); }
       throw e;
     } finally { clearTimeout(timer); }
   },
@@ -54,6 +80,7 @@ export const api = {
     try {
       this.info = await this.get('/api/info', { timeout: 6000 });
       this.paired = !!this.info.paired;
+      saveHosts(this.info.hosts);
       this.emit();
     } catch { this.info = this.info || null; }
     return this.info;

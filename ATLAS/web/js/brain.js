@@ -33,7 +33,7 @@ const INSTANT = new Set(['call-atlas', 'undo-last', 'diagnostic', 'guest-on', 'g
 const DEVICE_ONLY = new Set(['play', 'search']);
 // 4.6: with the PC's AI there, it answers nearly everything, so it follows what you actually mean. Only these stay
 // built-in: controls for ATLAS itself and things only this device can do (its torch, camera, location)...
-const ALWAYS = new Set(['call-atlas', 'undo-last', 'diagnostic', 'guest-on', 'guest-off', 'scan-receipt', 'geo-remind', 'set-home', 'stop', 'repeat', 'sleep', 'wake', 'handsfree', 'mute', 'unmute', 'speed', 'voice-change', 'theme', 'listening',
+const ALWAYS = new Set(['call-atlas', 'only-me', 'all-ears', 'undo-last', 'diagnostic', 'guest-on', 'guest-off', 'scan-receipt', 'geo-remind', 'set-home', 'stop', 'repeat', 'sleep', 'wake', 'handsfree', 'mute', 'unmute', 'speed', 'voice-change', 'theme', 'listening',
   'settings', 'connect', 'torch', 'camera', 'look', 'scan-food', 'fridge-chef', 'screenshot', 'park', 'park-find', 'park-meter', 'park-clear',
   'drive-start', 'drive-stop', 'drive-far', 'location', 'breathe', 'dictate', 'scribe', 'upgrade-undo', 'upgrade-rollback', 'upgrade-reset']);
 // ...short, plain commands where a second's wait would annoy ("pause", "volume up", "set a timer for 5 minutes")...

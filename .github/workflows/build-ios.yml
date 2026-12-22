@@ -33,9 +33,10 @@ jobs:
           # build again without them (calls then ring as notifications; with no PC and no internet ATLAS needs Claude)
           xcodebuild -version
           build && echo "Built with everything." \
+            || { build SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) NO_LIVE' && echo "::warning::Built without timers on the Lock Screen."; } \
             || { build SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) NO_FM' && echo "::warning::Built without the on-device AI."; } \
             || { build SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) NO_ALARMKIT' && echo "::warning::Built without the full-screen call alert."; } \
-            || { build SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) NO_ALARMKIT NO_FM' && echo "::warning::Built without the iOS 26 extras."; }
+            || { build SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) NO_ALARMKIT NO_FM NO_LIVE' && echo "::warning::Built without the iOS 26 extras."; }
 
       - name: Package ATLAS.ipa
         run: |

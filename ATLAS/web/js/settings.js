@@ -513,7 +513,7 @@ export async function openConnect(A) {
       </div>
     </div>
     <h3>Use it away from home</h3>
-    ${remote?.ip ? `<p class="note">Tailscale: reachable away from home.</p>`
+    ${remote?.ip ? `<p class="note">Tailscale is on (${esc(remote.ip)}). The iPhone app switches to it by itself when you're out: open the app once at home first, and keep Tailscale switched on on the iPhone.</p>`
       : `<ol class="steps"><li>Install <b>Tailscale</b> on this computer and on your iPhone from <a href="https://tailscale.com/download" target="_blank" rel="noopener">tailscale.com/download</a>. It's free for personal use and needs no API key. Sign in on both with the same account (Apple, Google or Microsoft).</li><li>Restart ATLAS and open Connect phone again. Scan the new code with your iPhone and add that one to your Home Screen. It works at home and when you're out.</li></ol>${remote?.installed ? '<p class="small muted">Tailscale is installed but not signed in yet.</p>' : ''}`}
     ${info.os === 'Windows' ? '' : ''}
     ${ips.length > 1 ? `<p class="small muted">Other addresses for this computer: ${ips.slice(1).map(esc).join(', ')}</p>` : ''}
@@ -560,7 +560,7 @@ function turnRow(t) {
   const did = DID[t.did] || t.did || '';
   const pick = t.picked_up === false ? ' · <b class="warn">the ATLAS window didn\'t pick it up</b>' : '';
   return `<li class="turn ${esc(t.did || '')}"><span class="tag">${esc(did)}</span> <q>${esc(t.heard || '…')}</q>
-    <small class="muted">${esc(when)}${t.name ? ' · name heard by ' + esc(t.name) : ''}${t.why ? ' · ' + esc(t.why) : ''}${t.dur ? ' · ' + esc(t.dur) + ' s' : ''}</small>${pick}</li>`;
+    <small class="muted">${esc(when)}${t.name ? ' · name heard by ' + esc(t.name) : ''}${t.why ? ' · ' + esc(t.why) : ''}${t.dur ? ' · ' + esc(t.dur) + ' s' : ''}${t.voice != null ? ` · voice ${Math.max(0, Math.round(t.voice * 100))}/100: ${t.voice >= 0.42 ? 'you' : 'not you'}` : ''}</small>${pick}</li>`;
 }
 
 function hearingInfo(st) {
@@ -820,6 +820,7 @@ function discordSection() {
     ${tog('discord_on', 'Discord bot on', true, '', 'data-dc')}
     ${tog('discord_follow', 'Join my calls by itself when I join a voice channel', false, '', 'data-dc')}
     ${tog('discord_hear', 'Friends can talk to ATLAS too: it hears the call through your PC’s speakers or headset, so they just say “Atlas, …” (Windows). Typing /ask or @ATLAS always works.', false, '', 'data-dc')}
+    ${tog('discord_guests', 'Answer my friends as well. Off: only you, in calls and in chat (or say “only listen to me” / “listen to everyone”)', true, '', 'data-dc')}
     ${tog('discord_read', 'Read text channels, for “catch me up on the server” (first switch on Message Content Intent: discord.com/developers > your app > Bot)', false, '', 'data-dc')}
     <p class="small muted" style="margin:0 0 6px">For game nights and posting, press “Add ATLAS to a server” again once and accept: it asks for the new permissions.</p>
     <p class="small" id="dcState">…</p>
@@ -840,7 +841,7 @@ function bindDiscord(body) {
   const show = st => {
     if (!st || !document.body.contains(box)) return;
     $('#dcToken', body).placeholder = st.token_saved ? '•••••••• (saved)' : 'Bot token';
-    $('[data-dc="discord_on"]', body).checked = st.on !== false; $('[data-dc="discord_follow"]', body).checked = !!st.follow; $('[data-dc="discord_hear"]', body).checked = !!st.hear; $('[data-dc="discord_read"]', body).checked = !!st.read;
+    $('[data-dc="discord_on"]', body).checked = st.on !== false; $('[data-dc="discord_follow"]', body).checked = !!st.follow; $('[data-dc="discord_hear"]', body).checked = !!st.hear; $('[data-dc="discord_read"]', body).checked = !!st.read; $('[data-dc="discord_guests"]', body).checked = st.guests !== false;
     const words = { off: st.token_saved ? 'Off.' : 'Not set up yet.', 'not installed': 'Its parts are installing: they are ready after ATLAS restarts.', starting: 'Connecting to Discord…',
       ready: `Connected as ${st.bot || 'ATLAS'}${st.servers?.length ? ' in ' + st.servers.join(', ') : ' (not in any server yet: add it)'}.`,
       'in call': `In ${st.channel || 'a call'} with ${(st.people || []).join(', ') || 'nobody'}.`, error: st.error || 'Something went wrong.' };

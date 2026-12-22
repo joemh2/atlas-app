@@ -67,10 +67,38 @@ final class PCLink: NSObject, URLSessionDelegate, @unchecked Sendable {
         return data
     }
 
+    private var found: (host: String, at: Date)?
+
+    /// Your PC has two addresses, one on the home Wi-Fi and one on Tailscale that works anywhere: the one that answers first.
+    private func workingHost() async -> String {
+        let main = PCLink.host
+        if let last = found, Date().timeIntervalSince(last.at) < 60 { return last.host }
+        var all = [main]
+        for other in UserDefaults.standard.stringArray(forKey: "hosts") ?? [] where !all.contains(other) {
+            all.append(other)
+        }
+        guard all.count > 1 else { return main }
+        let candidates = all
+        let first = await withTaskGroup(of: String?.self) { group -> String? in
+            for candidate in candidates {
+                group.addTask { await self.quickPing(candidate) ? candidate : nil }
+            }
+            for await answer in group {
+                if let answer = answer {
+                    group.cancelAll()
+                    return answer
+                }
+            }
+            return nil
+        }
+        if let first = first { found = (first, Date()) }
+        return first ?? main
+    }
+
     /// Calls ATLAS on the PC, over the secure connection first, then the plain one.
     func request(_ path: String, body: [String: Any]? = nil, timeout: TimeInterval = 30) async throws -> Data {
-        let host = PCLink.host
-        guard !host.isEmpty else { throw AtlasError.noPC }
+        guard !PCLink.host.isEmpty else { throw AtlasError.noPC }
+        let host = await workingHost()
         var lastError: Error = URLError(.cannotConnectToHost)
         for base in ["https://\(host):8766", "http://\(host):8765"] {
             guard let url = URL(string: base + path) else { continue }

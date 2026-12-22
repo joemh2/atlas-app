@@ -8,6 +8,7 @@ struct ATLASApp: App {
 
     init() {
         Notifier.shared.setUp()
+        Task { @MainActor in Geo.shared.watchLeaving() }   // iOS also starts the app for this, in the background, when you leave
         // ATLAS's voice plays even when the ring/silent switch is on silent
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [])
     }

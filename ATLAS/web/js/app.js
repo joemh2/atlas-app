@@ -120,7 +120,7 @@ Object.assign(A, {
     list: () => timers.filter(t => t.end > Date.now() - 1500),
     add(sec, label = '') { const t = { id: uid(), label, end: Date.now() + sec * 1000, dur: sec }; timers.push(t); save('atlas.timers.v1', timers); syncNativeSchedule(); ui.renderTimers(); requestWake(); return t; },
     cancel(id) { timers = timers.filter(t => t.id !== id); save('atlas.timers.v1', timers); syncNativeSchedule(); ui.renderTimers(); },
-    extend(id, sec) { const t = timers.find(x => x.id === id); if (t) { t.end += sec * 1000; t.dur += sec; save('atlas.timers.v1', timers); ui.renderTimers(); } },
+    extend(id, sec) { const t = timers.find(x => x.id === id); if (t) { t.end += sec * 1000; t.dur += sec; save('atlas.timers.v1', timers); syncNativeSchedule(); ui.renderTimers(); } },
   },
   stopwatch(act) {
     const now = Date.now();
@@ -543,7 +543,7 @@ async function analysePhoto(img, mode, question) {
     look: `Answer the person's question about this photo in one or two short spoken sentences. If they are holding something, say what it is. Question: "${question || 'What is this?'}"`,
     read: `Read the text in this photo. If it is long, summarise it in two sentences. Question: "${question || 'What does it say?'}"`,
     screen: `This is a screenshot of the person's computer screen. ${question ? `Answer their question: "${question}".` : 'Describe what is on it'} in two short spoken sentences.`,
-    receipt: 'This is a photo of a receipt. Reply only with JSON: {"is_receipt": true, "shop": "Tesco", "total": 12.40, "category": "groceries"} with category one of groceries, eating out, transport, shopping, bills, fun, other. If it is not a receipt, {"is_receipt": false}.',
+    receipt: 'This is a photo of a receipt. Reply only with JSON: {"is_receipt": true, "shop": "Tesco", "total": 12.40, "category": "groceries", "date": "YYYY-MM-DD or empty", "return_by": "YYYY-MM-DD if a last return date is printed, else empty", "goods": [{"item": "wireless headset", "price": 59.99}]} with category one of groceries, eating out, transport, shopping, bills, fun, other. "goods" is only things that usually have a warranty (electronics, appliances, tools, furniture, watches), at most 3; otherwise []. If it is not a receipt, {"is_receipt": false}.',
   };
   const m = ui.addAi('', { typing: true, card: { type: 'image', src: img.url } });
   try {
@@ -558,7 +558,14 @@ async function analysePhoto(img, mode, question) {
       const amount = Math.round(+j.total * 100) / 100;
       const r = await A.runTool('money', { action: 'spend', amount, what: String(j.shop || 'a shop'), category: String(j.category || 'other') }).catch(e => ({ error: e.message }));
       if (r?.error) return { text: `It says £${amount.toFixed(2)} at ${j.shop || 'the shop'}, but I couldn't log it: ${r.error}`, card: { type: 'image', src: img.url } };
-      return { text: `Logged £${amount.toFixed(2)} at ${j.shop || 'the shop'}${j.category ? ' (' + j.category + ')' : ''}${hon()}.`, card: { type: 'image', src: img.url }, chips: ['Undo that', 'How much have I spent this week?'] };
+      const kept = [];   // 4.12: things with a warranty are remembered as well
+      for (const g of Array.isArray(j.goods) ? j.goods.slice(0, 3) : []) {
+        if (!g?.item) continue;
+        const w = await A.runTool('warranty', { action: 'add', item: String(g.item), bought: String(j.date || ''), return_by: String(j.return_by || ''), shop: String(j.shop || ''), price: +g.price || 0 }).catch(() => null);
+        if (w?.saved) kept.push(String(g.item));
+      }
+      const wty = kept.length ? ` I've saved the ${kept.join(' and the ')} in your warranties, as one year. Tell me if it's longer.` : '';
+      return { text: `Logged £${amount.toFixed(2)} at ${j.shop || 'the shop'}${j.category ? ' (' + j.category + ')' : ''}${hon()}.${wty}`, card: { type: 'image', src: img.url }, chips: ['Undo that', 'How much have I spent this week?'] };
     }
     if (mode === 'food') {
       let j; try { j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); } catch { j = null; }
@@ -1076,11 +1083,16 @@ async function refreshCalls() {
 setTimeout(refreshCalls, 8000);
 setInterval(refreshCalls, 10 * 60000);
 
-let schedKey = '';
+let schedKey = '', hostKey = '', liveKey = '';
 function syncNativeSchedule() {
   if (!native.ok) return;
   syncWidget();
   const now = Date.now(), items = [];
+  if (native.info?.live) {   // 4.12: timers on the Lock Screen
+    const lt = timers.filter(t => t.end > now).sort((a, b) => a.end - b.end).slice(0, 3).map(t => ({ id: t.id, label: t.label ? cap(t.label) : '', start: t.end - t.dur * 1000, end: t.end }));
+    const lk = JSON.stringify(lt);
+    if (lk !== liveKey) { liveKey = lk; native.post('liveTimers', { items: lt }); }
+  }
   for (const r of store.d.reminders || []) if (!r.done && r.at > now) items.push({ id: 'r' + r.id, at: r.at, title: 'Reminder', body: r.text });
   for (const a of store.d.alarms || []) if (a.on !== false && a.at > now) items.push({ id: 'a' + a.id, at: a.at, title: 'Alarm', body: a.label || fmtTime(new Date(a.at), P().clock24) });
   for (const e of store.d.events || []) { const at = e.start - (e.alert || 0) * 60000; if (!e.allDay && e.alert != null && at > now) items.push({ id: 'e' + e.id, at, title: e.title, body: e.alert ? `In ${e.alert} minutes` : 'Starting now' }); }
@@ -1150,7 +1162,7 @@ function tick() {
   // timers
   const due = timers.filter(t => t.end <= ms);
   if (due.length) {
-    timers = timers.filter(t => t.end > ms); save('atlas.timers.v1', timers);
+    timers = timers.filter(t => t.end > ms); save('atlas.timers.v1', timers); syncNativeSchedule();
     const t = due[0];
     if (t.label === 'focus') ring({ kind: 'timer', label: 'Focus session complete', say: `Focus session complete${hon()}. Time for a five minute break.` });
     else ring({ kind: 'timer', label: t.label });
@@ -1351,6 +1363,7 @@ function renderConn() {
   solo.hooks.wake = solo.hooks.wake || (() => wakePC());
   solo.hooks.here = solo.hooks.here || (() => A.location?.({ ask: false }));
   if (api.online && api.paired !== false && !isHost && Date.now() - (solo.settings().t || 0) > 30 * 60e3) solo.sync(api);
+  if (native.ok && Array.isArray(api.info?.hosts) && api.info.hosts.length && api.info.hosts.join() !== hostKey) { hostKey = api.info.hosts.join(); native.saveLink({ hosts: api.info.hosts }); }   // for Siri, away from home
   if (api.info?.wol?.length) { save('atlas.wol', api.info.wol); if (native.ok && api.token) native.saveLink({ token: api.token, wol: api.info.wol }); }
   const el = $('#conn');
   const ai = api.info?.ai;

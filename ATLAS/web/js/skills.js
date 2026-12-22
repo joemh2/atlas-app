@@ -239,10 +239,19 @@ export function buildSkills(A) {
   skill('set-home', /^(?:set|save|remember|mark) (?:this as |here as )?(?:my )?home(?: here| location| now)?$|^this is (?:my )?home$/, async () => {
     if (!native.ok) return "Say that on your iPhone while you're at home, so I can save where home is.";
     const r = await native.call('setHome', {}, 20000);
-    return r?.ok ? H("Saved this as home{hon}. When you get home I'll offer to turn on your PC, and 'when I get home' reminders will work.") : "I couldn't get your location. Allow ATLAS to use your location in the iPhone's Settings, then try again.";
+    return r?.ok ? H("Saved this as home{hon}. When you get home I'll offer to turn on your PC, and when you leave I'll lock it and turn the lights off. Allow location Always when it asks.") : "I couldn't get your location. Allow ATLAS to use your location in the iPhone's Settings, then try again.";
   });
   // guest mode (4.8): friends can use ATLAS on the PC without your private things
   skill('guest-on', /^(?:(?:turn|switch|put) on |start |go into |enable )?guest mode(?: on)?$|^(?:turn|switch|put) guest mode on$|^i(?:'ve| have) got (?:guests|people|friends) (?:over|round|here)$/, () => { A.setGuest(true); return 'Guest mode is on. Anyone here can ask me things, and your private things are off until you end it.'; });
+  skill('only-me', /^(?:from now on )?(?:only|just) (?:listen|reply|respond|answer|talk) ?(?:to )?me\b.*$|^(?:ignore|don'?t (?:listen|reply|respond|talk) to|don'?t answer|stop (?:listening|replying|responding|talking) to|stop answering) (?:everyone|everybody|anyone|anybody|all my friends|my friends|the others|other people)\b.*$/, async () => {
+    const r = await A.runTool('discord', { action: 'only_me' }).catch(() => null);
+    if (!r || r.error) return r?.error || 'That needs your PC.';
+    return r.knows_their_voice ? H("Only you from now on{hon}, in calls and in Discord chat. Say \"listen to everyone\" to undo it.") : H("Only you from now on{hon}. I'm still learning your voice, though: give me a few more commands on the PC outside a call.");
+  });
+  skill('all-ears', /^(?:listen to|answer|reply to|talk to) (?:everyone|everybody|my friends)(?: again| too| as well)?$|^stop ignoring (?:everyone|everybody|my friends)$/, async () => {
+    const r = await A.runTool('discord', { action: 'everyone' }).catch(() => null);
+    return !r || r.error ? r?.error || 'That needs your PC.' : H('Your friends can ask me things again{hon}.');
+  });
   skill('guest-off', /^(?:(?:turn|switch) off |end |stop |leave |exit |disable )guest mode$|^guest mode off$|^turn guest mode off$/, () => { if (isHost && store.d.guestmode?.on) return "Press End on the screen, or say it on your phone."; A.setGuest(false); return H('Guest mode is off{hon}.'); });
   // a receipt into the money log (4.6)
   skill('scan-receipt', /^(?:scan|log|add|snap|read)(?: a| this| my| the)? receipt$/, () => A.vision('receipt'));

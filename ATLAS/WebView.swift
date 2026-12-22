@@ -293,7 +293,7 @@ final class Bridge {
             ready = true
             saveLink(data)
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-            reply(id, ["app": "ios", "version": version, "speech": true, "wake": true, "notify": true, "local": LocalWeb.available, "ring": true, "localAI": LocalAI.available, "geo": true])
+            reply(id, ["app": "ios", "version": version, "speech": true, "wake": true, "notify": true, "local": LocalWeb.available, "ring": true, "localAI": LocalAI.available, "geo": true, "live": LiveTimers.available, "leave": true])
             if pendingTalk {
                 pendingTalk = false
                 emit("talk", [:])
@@ -341,6 +341,17 @@ final class Bridge {
                 let placed = await Geo.shared.replace(items)
                 self?.reply(id, ["placed": placed])
             }
+        case "liveTimers":
+            // timers on the Lock Screen and in the Dynamic Island
+            let items = data["items"] as? [[String: Any]] ?? []
+            Task { await LiveTimers.sync(items) }
+        case "leaving":
+            // tell the PC when you leave home (on or off)
+            let on = data["on"] as? Bool ?? true
+            Task { @MainActor [weak self] in
+                Geo.shared.setLeaving(on)
+                self?.reply(id, ["ok": Geo.shared.home != nil])
+            }
         case "setHome":
             Task { @MainActor [weak self] in
                 let ok = await Geo.shared.setHome()
@@ -375,6 +386,9 @@ final class Bridge {
         let defaults = UserDefaults.standard
         if let token = data["token"] as? String, !token.isEmpty {
             defaults.set(token, forKey: "token")
+        }
+        if let hosts = data["hosts"] as? [String], !hosts.isEmpty {
+            defaults.set(Array(hosts.prefix(5)), forKey: "hosts")   // home Wi-Fi and Tailscale: Siri uses whichever answers
         }
         if let wol = data["wol"] as? [[String: Any]], !wol.isEmpty,
            let json = try? JSONSerialization.data(withJSONObject: wol) {

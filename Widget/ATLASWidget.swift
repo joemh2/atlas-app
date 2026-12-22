@@ -197,5 +197,10 @@ struct AtlasWidget: Widget {
 struct AtlasWidgets: WidgetBundle {
     var body: some Widget {
         AtlasWidget()
+        #if canImport(ActivityKit) && !NO_LIVE
+        if #available(iOS 16.2, *) {
+            TimerLiveActivity()
+        }
+        #endif
     }
 }

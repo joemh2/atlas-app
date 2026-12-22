@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import MapKit
+import UIKit
 import UserNotifications
 
 /// 4.6: reminders for a place ("remind me to buy milk when I get home / when I'm near Tesco"), and every time you get
@@ -52,7 +53,61 @@ final class Geo: NSObject, CLLocationManagerDelegate {
         UserDefaults.standard.set(loc.coordinate.latitude, forKey: "atlas.homeLat")
         UserDefaults.standard.set(loc.coordinate.longitude, forKey: "atlas.homeLon")
         scheduleHomeArrival(loc.coordinate)
+        watchLeaving()
         return true
+    }
+
+    // ---------------------------------------------------------------- leaving home (4.12)
+    private var leavingOn: Bool { UserDefaults.standard.object(forKey: "atlas.leaving") as? Bool ?? true }
+
+    func setLeaving(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: "atlas.leaving")
+        watchLeaving()
+    }
+
+    /// Watches the edge of home (iOS does it, with almost no battery): on the way out the PC is told.
+    func watchLeaving() {
+        for region in manager.monitoredRegions where region.identifier == "atlas.home.leave" {
+            manager.stopMonitoring(for: region)
+        }
+        guard leavingOn, let c = home, CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { return }
+        if manager.authorizationStatus != .authorizedAlways {
+            manager.requestAlwaysAuthorization()
+        }
+        let region = CLCircularRegion(center: c, radius: 150, identifier: "atlas.home.leave")
+        region.notifyOnEntry = false
+        region.notifyOnExit = true
+        manager.startMonitoring(for: region)
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
+        guard region.identifier == "atlas.home.leave" else { return }
+        Task { @MainActor in await self.left() }
+    }
+
+    private func left() async {
+        job = UIApplication.shared.beginBackgroundTask(withName: "leaving home") {
+            Task { @MainActor in Geo.shared.endJob() }
+        }
+        for attempt in 0..<3 {   // the phone is just moving from Wi-Fi to mobile data
+            if attempt > 0 { try? await Task.sleep(nanoseconds: 5_000_000_000) }
+            if let data = try? await PCLink.shared.request("/api/left", body: [:], timeout: 6) {
+                let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+                if let text = reply?["text"] as? String, !text.isEmpty {
+                    Notifier.shared.show(title: "ATLAS", body: text)
+                }
+                break
+            }
+        }
+        endJob()
+    }
+
+    private var job = UIBackgroundTaskIdentifier.invalid
+
+    private func endJob() {
+        guard job != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(job)
+        job = .invalid
     }
 
     var home: CLLocationCoordinate2D? {
