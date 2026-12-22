@@ -642,7 +642,7 @@ async function converse(text, source) {
 
 async function listenOnce(timeout = 9000) {
   if (!voice.canListen) return null;
-  voice.sfx('listen');
+  if (native.ok) native.haptic('light'); else voice.sfx('listen');   // (a beep while the iPhone switches to its microphone stutters)
   sentryListening = false;
   try {
     const t = await voice.listen({ timeout, onInterim: s => ui.setCaption(s) });
@@ -746,7 +746,7 @@ async function sentry() {
 // 'wake' = just the name (answer with a tone and listen), 'command' = something to do.
 let earSeq = 0, earListenUntil = 0, earOpened = 0, earLvl = 0, earSpk = false, earChain = Promise.resolve();
 let earBusy = null, earHeld = null, earHoldTimer = 0, earTickAt = 0;  // the wake-word request being answered / taken back while you carry on
-const earSeen = new Set(), earCid = Math.random().toString(36).slice(2, 10);
+const earSeen = new Map(), earCid = Math.random().toString(36).slice(2, 10);
 const earInfo = () => api.info?.ear || null;
 const earActive = () => isHost && !!earInfo()?.enabled;
 const DISMISS = /^(no|nope|nothing|no thanks|that'?s (all|it)|thanks?( you)?|cheers|stop|cancel|never ?mind|shut up|be quiet|quiet|go to sleep|sleep)[.!]*$/i;
@@ -768,8 +768,9 @@ async function earLoop() {
 }
 
 function onEar(ev) {
-  if (!ev || earSeen.has(ev.seq) || Date.now() / 1000 - (ev.t || 0) > 30) return;
-  earSeen.add(ev.seq);
+  // (the page and the desktop app both pass it on: once is enough. Numbers start again when the server restarts, so the time counts too)
+  if (!ev || Date.now() / 1000 - (ev.t || 0) > 30 || Math.abs((earSeen.get(ev.seq) ?? -99) - ev.t) < 5) return;
+  earSeen.set(ev.seq, ev.t);
   if (ev.kind === 'heard') {  // the PC heard its name: show it straight away, with a soft tick (Settings > Listening)
     if (!voice.speaking) {
       if (ev.how && store.dev.earTick !== false) { voice.unlock(); voice.sfx('hear'); earTickAt = Date.now(); }
@@ -1037,6 +1038,21 @@ A.pageUpdate = pageUpdate;
 
 // ------------------------------------------------------------------ guest mode (4.8; the server does the limiting)
 A.setGuest = on => { store.set('guestmode', { on: !!on, t: Date.now() }); applyGuest(); };
+// ------------------------------------------------------------------ self-upgrades (engineer.py push): what's happening, and how it ended
+let upSeen = load('atlas.upSeen', 0);
+function showUpgrade(first) {
+  const u = store.d.upgrade || {}, b = u.busy, l = u.last;
+  A.setUpgrading(!!b);
+  $('#upBar').hidden = !b;
+  if (b) $('#upText').textContent = `Upgrading: ${b.step || 'starting'} (${Math.max(0, Math.round((Date.now() - b.t) / 60000))} min) · ${b.request}`;
+  if (!l || !(l.t > upSeen)) return;
+  const fresh = Date.now() - l.t < 5 * 60e3;
+  upSeen = l.t; save('atlas.upSeen', l.t);
+  if (first && !fresh) return;
+  if (l.speak && l.say) { ui.addAi(l.say); if (isHost) voice.speak(l.say, { flush: false }); }
+}
+setInterval(() => { if (store.d.upgrade?.busy) showUpgrade(); }, 20000);
+
 let guestWas = null;
 function applyGuest() {
   const on = !!store.d.guestmode?.on;
@@ -1384,6 +1400,7 @@ async function boot() {
   setInterval(() => pageUpdate(), 10 * 60e3);
   applyDisplay();
   applyGuest();
+  showUpgrade(true);
   setTimeout(syncNativeSchedule, 3000);
   ui.renderAll();
   views.renderAll();
@@ -1636,6 +1653,7 @@ function wire() {
     if (keys.some(k => ['research', 'watch'].includes(k))) { if (views.current === 'research') views.renderResearch(); views.renderResearchMini(); views.renderToday(); }
     if (keys.some(k => ['memory', 'diary', 'routines', 'lessons', 'shortcuts', 'proposals', 'reroute', 'growth'].includes(k)) && views.current === 'brain') views.renderBrain();
     if (keys.some(k => ['reminders', 'events', 'alarms'].includes(k))) { views.renderAgenda(); views.renderToday(); syncNativeSchedule(); }
+    if (keys.includes('upgrade')) showUpgrade();
     if (keys.includes('guestmode')) applyGuest();
     if (keys.includes('deliveries')) views.renderDeliveries();
     if (keys.includes('notice') && !(isHost && store.d.guestmode?.on && !['say', 'goal'].includes(store.d.notice?.kind))) {   // (guest mode: private notices go to the phone only)

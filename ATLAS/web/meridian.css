@@ -468,3 +468,13 @@ body.display.night #app, body.display.night #holoBg { filter: brightness(.45); }
 
 /* 4.8 guest mode: private panels, sections and settings are put away */
 body.guest :is(.col-l, .col-r, #rail, #setBtn, #tabbar, #tiles) { visibility: hidden; pointer-events: none; }
+
+/* 4.10 phones: nothing that repaints every frame while the microphone starts */
+@media (max-width: 720px) {
+  #tabbar button.talk.on { animation: none; position: relative; }
+  #tabbar button.talk.on::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--acc); left: -4px; top: -4px; width: auto; height: auto; margin: 0; background: none; box-shadow: none; animation: m-pop 1.1s ease-out infinite; will-change: transform, opacity; }
+  .dots circle.on, :root[data-theme=red] .dots circle.on { filter: none; }
+}
+@keyframes m-pop { from { transform: scale(1); opacity: .9; } to { transform: scale(1.35); opacity: 0; } }
+/* the phone says "Upgrading" under the globe instead: nothing on top of anything */
+@media (max-width: 720px) { #upBar { display: none !important; } }

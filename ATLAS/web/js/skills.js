@@ -1170,11 +1170,13 @@ export function buildSkills(A) {
   });
   skill('play', /^play (?!a game|rock|a joke|the game|some games|games\b|with\b)(.+?)(?: on (spotify|youtube|youtube music|apple music))?$/, async (m, ctx) => {
     const q = m[1].replace(/^(some|me|the song|the track|the album)\s+/, '');
-    const svc = m[2] || store.d.profile.music || 'youtube';
-    if (api.online && !/apple/.test(svc)) {
-      const onPhone = !isHost && /\b(on|to) (my |the )?phone\b/.test(ctx.l);
+    const svc = (m[2] || store.d.profile.music || 'youtube').replace(/_/g, ' '), apple = /apple/.test(svc);
+    if (api.online) {
+      const onPhone = !isHost && (apple ? !/\bon (my |the )?(pc|computer)\b/.test(ctx.l) : /\b(on|to) (my |the )?phone\b/.test(ctx.l));
       const r = await A.runTool('play_music', { query: q.replace(/\s+on (my |the )?(phone|pc|computer)$/, ''), service: svc.replace(' ', '_'), where: onPhone ? 'phone' : 'computer' }).catch(() => null);
       if (r && r.playing) return H(`Playing ${r.playing}{hon}.`);
+      if (r && r.opened_in_apple_music) return H(`${r.opened_in_apple_music}, on Apple Music. Press play if it doesn't start{hon}.`);
+      if (r && r.opened_on_phone) return H(`Opening ${r.opened_on_phone} in Apple Music{hon}.`);
       if (r && r.opened_in_spotify) return H(`Opening ${r.opened_in_spotify} in Spotify{hon}.`);
       if (r && r.error) return r.error;
     }

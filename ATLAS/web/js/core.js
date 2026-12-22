@@ -42,7 +42,7 @@ export const core = {
       this.stop();
       this.sky = new Sky(cv, { levelFn: t => this.levelFn(t), state: this.state === 'boot' ? 'idle' : this.state });
       let n = 0;
-      this.sky.onFrame = s => { if (++n % 2) return; wrap.style.setProperty('--core-glow', (0.55 + s.lvl * 0.45 * (s.p.speak + s.p.listen) + s.p.think * 0.15 - s.p.off * 0.35).toFixed(3)); };
+      this.sky.onFrame = s => { if (PHONE || ++n % 2) return; wrap.style.setProperty('--core-glow', (0.55 + s.lvl * 0.45 * (s.p.speak + s.p.listen) + s.p.think * 0.15 - s.p.off * 0.35).toFixed(3)); };
     } else if (!on && this.sky) {
       this.sky.destroy(); this.sky.cv.remove(); this.sky = null;
       this.start();

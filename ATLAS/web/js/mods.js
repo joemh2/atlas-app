@@ -1,5 +1,6 @@
 // Changes ATLAS made to itself (see mods.py). Style mods become one stylesheet; panel mods each run in a sealed
 // frame (no access to this page, its storage or the network) and can only ask for the few things below.
+import { store } from './store.js';
 import { $, $$, esc } from './util.js';
 import { api, isHost } from './api.js';
 import { voice } from './voice.js';
@@ -72,7 +73,7 @@ async function refresh(force) {
     if (!v || v.error) return;
     if (force || v.rev !== rev) { rev = v.rev; apply(v); keep(v); }
     const busy = !!v.building;
-    if (busy !== fast) { fast = busy; schedule(); A?.setUpgrading?.(busy); }
+    if (busy !== fast) { fast = busy; schedule(); A?.setUpgrading?.(busy || !!store.d.upgrade?.busy); }
     if (!loaded) { loaded = true; lastSeen = v.last?.t || 0; return; }
     if (v.last && v.last.t > lastSeen) {
       lastSeen = v.last.t;
@@ -113,20 +114,8 @@ window.addEventListener('message', async e => {
 });
 
 // upgrades to ATLAS's own code (engineer.py, done by Claude Code): announce the result, then restart into it
-let upLast = -1, upTimer = 0;
-function startUpgrading() { upPoll(); clearInterval(upTimer); upTimer = setInterval(upPoll, 4000); A?.setUpgrading?.(true); }
-async function upPoll() {
-  const st = await api.get('/api/upgrade', { timeout: 6000 }).catch(() => null);
-  if (!st) return;
-  A?.setUpgrading?.(!!st.busy || fast);
-  if (upLast < 0) upLast = st.last?.t || 0;
-  else if (st.last && st.last.t > upLast) {
-    upLast = st.last.t;
-    if (st.last.say) { ui.addAi(st.last.say); voice.speak(st.last.say); }
-    if (st.last.ok) restartApp();
-  }
-  if (!st.busy && upTimer) { clearInterval(upTimer); upTimer = 0; }
-}
+// (the server keeps the one true record, store key "upgrade": app.js shows it, says how it ended, and the server restarts)
+function startUpgrading() { A?.setUpgrading?.(true); setTimeout(() => store.pull?.(true), 600); }
 async function restartApp() {
   await new Promise(r => setTimeout(r, 1500));
   await voice.waitIdle?.();
@@ -153,7 +142,7 @@ export const mods = {
     A = app;
     const s = saved();
     if (s && Array.isArray(s.mods)) { try { apply(s); rev = s.rev; } catch { } }   // straight away, PC or no PC
-    refresh(true); schedule(); upPoll();
+    refresh(true); schedule();
   },
   upgrading: startUpgrading,
   restart: restartApp,

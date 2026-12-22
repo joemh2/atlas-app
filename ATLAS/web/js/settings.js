@@ -30,6 +30,7 @@ export function openSettings(A, section) {
       <label class="field"><span>Wake phrases (comma separated)</span><input data-p="wake" value="${esc((p.wake || []).join(', '))}"></label>
       ${(() => { const n = String(p.assistant || 'atlas').toLowerCase(), off = (p.wake || []).filter(x => everyday(x) && !String(x).toLowerCase().split(/\s+/).includes(n)); return off.length && api.info?.ear?.strict !== false ? `<p class="note">Ignored while Strict wake word is on, because they're everyday words: ${esc(off.join(', '))}.</p>` : ''; })()}
       <label class="field"><span>Home city (for weather)</span><input data-p="city" value="${esc(p.city || '')}" placeholder="For example London"></label>
+      <label class="field"><span>Music service</span><select data-p="music">${opt('youtube', 'YouTube', p.music || 'youtube')}${opt('youtube_music', 'YouTube Music', p.music)}${opt('apple_music', 'Apple Music', p.music)}${opt('spotify', 'Spotify', p.music)}</select></label>
       <label class="field"><span>Units</span><select data-p="units">${opt('uk', 'UK (°C, mph, stone)', p.units)}${opt('metric', 'Metric (°C, km/h, kg)', p.units)}${opt('us', 'US (°F, mph, lb)', p.units)}</select></label>
       <label class="field"><span>Birthday</span><input type="date" data-p="birthday" value="${esc(p.birthday && !p.birthday.startsWith('0000') ? p.birthday : '')}"></label>
     </div>

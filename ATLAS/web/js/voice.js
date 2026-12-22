@@ -47,7 +47,7 @@ export const voice = {
       const b = this.ctx.createBuffer(1, 1, 22050), s = this.ctx.createBufferSource();
       s.buffer = b; s.connect(this.ctx.destination); s.start(0);
     } catch { }
-    if (this.canSpeak) { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { } }
+    if (this.canSpeak && !this._primed) { this._primed = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { } }
   },
 
   // ------------------------------------------------ sound effects
@@ -259,8 +259,11 @@ export const voice = {
     this.recKind = 'native';
     this.rec = { stop: () => native.post('finishListening'), abort: () => native.post('stopListening') };
     this.setListening(true);
+    const mine = this.rec;
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));   // show it's listening first: starting the microphone holds the app up
+    if (this.rec !== mine) throw Object.assign(new Error('aborted'), { code: 'aborted' });
     const r = await native.call('listen', { timeout, lang: lang || store.dev.lang || 'en-GB' }, timeout + 15000);
-    this._partial = null; this.rec = null; this.setListening(false);
+    if (this.rec === mine) { this._partial = null; this.rec = null; this.setListening(false); }   // (not when a newer listen has taken over)
     if (r && r.error) throw Object.assign(new Error(r.error), { code: r.error });
     return (r?.text || '').trim();
   },

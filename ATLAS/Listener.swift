@@ -2,12 +2,14 @@ import AVFoundation
 import Foundation
 import Speech
 
-/// Speech recognition with the iPhone's own engine (on the device when it can). Everything runs on the main queue.
+/// Speech recognition with the iPhone's own engine (on the device when it can). The audio starts and stops on its own queue
+/// (it can take most of a second, and on the main queue that froze the app); everything else runs on the main queue.
 final class Listener: @unchecked Sendable {
-    private var engine = AVAudioEngine()
+    private var engine: AVAudioEngine?
+    private let audio = DispatchQueue(label: "atlas.audio", qos: .userInitiated)
+    private var turn = 0
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
-    private var tapped = false
     private var timeoutWork: DispatchWorkItem?
     private var silenceWork: DispatchWorkItem?
     private var onDone: ((String, String?) -> Void)?
@@ -19,6 +21,10 @@ final class Listener: @unchecked Sendable {
         self.onDone = onDone
         self.onPartial = onPartial
         lastText = ""
+        if SFSpeechRecognizer.authorizationStatus() == .authorized && AVAudioSession.sharedInstance().recordPermission == .granted {
+            begin(locale: locale, timeout: timeout)
+            return
+        }
         SFSpeechRecognizer.requestAuthorization { status in
             DispatchQueue.main.async {
                 guard status == .authorized else {
@@ -45,15 +51,6 @@ final class Listener: @unchecked Sendable {
             finishWith(text: "", error: "network")
             return
         }
-        let session = AVAudioSession.sharedInstance()
-        do {
-            try session.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .defaultToSpeaker, .allowBluetooth])
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
-        } catch {
-            finishWith(text: "", error: "audio-capture")
-            return
-        }
-
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
         req.addsPunctuation = true
@@ -61,27 +58,46 @@ final class Listener: @unchecked Sendable {
             req.requiresOnDeviceRecognition = true
         }
         request = req
+        turn += 1
+        let mine = turn
+        audio.async { [weak self] in
+            let engine = AVAudioEngine()   // fresh each time: a reused engine can keep an old microphone format and crash
+            var ok = false
+            do {
+                let session = AVAudioSession.sharedInstance()
+                try session.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .defaultToSpeaker, .allowBluetooth])
+                try session.setActive(true)
+                let input = engine.inputNode
+                let format = input.outputFormat(forBus: 0)
+                if format.sampleRate > 0 {
+                    input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+                        req.append(buffer)
+                    }
+                    engine.prepare()
+                    try engine.start()
+                    ok = true
+                }
+            } catch {
+                ok = false
+            }
+            let started = ok
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                guard self.turn == mine, self.onDone != nil else {   // cancelled while it was starting
+                    self.stop(engine)
+                    return
+                }
+                guard started else {
+                    self.finishWith(text: "", error: "audio-capture")
+                    return
+                }
+                self.engine = engine
+                self.recognize(recognizer, req, timeout: timeout)
+            }
+        }
+    }
 
-        engine = AVAudioEngine()   // fresh each time: a reused engine can keep an old microphone format and crash
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0 else {
-            finishWith(text: "", error: "audio-capture")
-            return
-        }
-        input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-            req.append(buffer)
-        }
-        tapped = true
-        engine.prepare()
-        do {
-            try engine.start()
-        } catch {
-            finishWith(text: "", error: "audio-capture")
-            return
-        }
-
+    private func recognize(_ recognizer: SFSpeechRecognizer, _ req: SFSpeechAudioBufferRecognitionRequest, timeout: Double) {
         task = recognizer.recognitionTask(with: req) { [weak self] result, error in
             let text = result?.bestTranscription.formattedString
             let isFinal = result?.isFinal ?? false
@@ -137,16 +153,20 @@ final class Listener: @unchecked Sendable {
     }
 
     private func stopAudio() {
-        if engine.isRunning {
-            engine.stop()
-        }
-        if tapped {
+        guard let running = engine else { return }
+        engine = nil
+        stop(running)
+    }
+
+    private func stop(_ engine: AVAudioEngine) {
+        audio.async {
             engine.inputNode.removeTap(onBus: 0)
-            tapped = false
+            engine.stop()
         }
     }
 
     private func finishWith(text: String, error: String?) {
+        turn += 1
         timeoutWork?.cancel()
         silenceWork?.cancel()
         stopAudio()
@@ -159,7 +179,9 @@ final class Listener: @unchecked Sendable {
         onPartial = nil
         if done != nil {
             // back to normal playback so ATLAS's voice is loud and clear
-            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [])
+            audio.async {
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [])
+            }
         }
         done?(text, error)
     }

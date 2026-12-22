@@ -8,7 +8,7 @@ export const SHARED_DEFAULTS = {
   profile: { name: 'Joe', hon: 'sir', assistant: 'ATLAS', wake: ['atlas', 'hey atlas', 'okay atlas'], birthday: '0000-11-12', city: 'Chislehurst', lat: 51.4167, lon: 0.0667, units: 'uk', clock24: true, team: '', watch: [] },
   goals: { kcal: 2000, protein: 120, water: 8 },
   notes: [], todos: [], shopping: [], reminders: [], alarms: [], food: {}, water: {}, weight: [], memory: [], contacts: [], countdowns: [],
-  events: [], lists: {}, ping: null, geo: [], deliveries: null, guestmode: null,
+  events: [], lists: {}, ping: null, geo: [], deliveries: null, guestmode: null, upgrade: null,
   research: [], diary: [], watch: [], notice: null, beam: null, netdevices: [], pilot: null, mode: null,
   lessons: [], shortcuts: [], proposals: [], reroute: [], growth: {}, pronounce: {},
   routines: [

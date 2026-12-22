@@ -170,7 +170,7 @@ export class Sky {
     this.build = build;               // 1 = whole; 0 = scattered (start-up)
     this.buildTo = 1;
     this.lvl = 0; this.spin = 0.6; this.orb = 0; this.t = 0; this.last = 0; this.raf = 0;
-    this.stars = stars || (PHONE ? 1500 : 3200);
+    this.stars = stars || (PHONE ? 1000 : 3200);
     this.scale = 0.355;   // the globe's radius, as a share of the canvas
     this.reduced = false;
     this.progress = null;
@@ -273,7 +273,7 @@ export class Sky {
 
   resize() {
     const r = this.cv.getBoundingClientRect();
-    this.dpr = Math.min(PHONE ? 2.5 : 2, window.devicePixelRatio || 1);
+    this.dpr = Math.min(2, window.devicePixelRatio || 1);
     this.w = Math.round(r.width * this.dpr); this.h = Math.round(r.height * this.dpr);
     if (this.w > 0 && this.h > 0 && (this.cv.width !== this.w || this.cv.height !== this.h)) { this.cv.width = this.w; this.cv.height = this.h; }
     if (this.w > 0) this.start();
